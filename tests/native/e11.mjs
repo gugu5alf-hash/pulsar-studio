@@ -13,7 +13,7 @@ page.on('requestfailed', (r) => console.log('petición fallida', r.url(), r.fail
 const errs = [];
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
 page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-await page.waitForTimeout(3000);
+await page.waitForFunction(() => window.__pulsar, null, { timeout: 60000 }); await page.waitForTimeout(2000);
 const P = (f, a) => page.evaluate(f, a);
 // sin dispositivo (CI): el transporte usa Web Audio y los renders el motor nativo
 await P(async (noDev) => { if (noDev) { __pulsar.nativeEngine.setEngineMode(true); return; } await __pulsar.nativeEngine.openDevice({ type: 'JACK', sampleRate: 48000, bufferSize: 256 }); __pulsar.engine.setBackend('native'); }, NO_DEVICE);
