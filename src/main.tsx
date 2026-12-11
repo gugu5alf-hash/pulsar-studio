@@ -44,6 +44,23 @@ async function boot() {
     let last: unknown = null;
     store.useStore.subscribe((st) => { if (st.project.channels !== last) { last = st.project.channels; check(); } });
   });
+  // aviso de plugins que no se pueden cargar en este equipo (p. ej. un proyecto hecho en otro sistema operativo)
+  {
+    const warnedP = new Set<string>();
+    useNative.subscribe((s, prev) => {
+      if (s.status === prev.status) return;
+      const bad: string[] = [];
+      for (const [ref, st] of Object.entries(s.status)) {
+        if (st !== 'error' || prev.status[ref] === 'error') continue;
+        const pi = store.getState().project.plugins.find((x) => x.id === ref);
+        const key = pi ? pi.pluginId : ref;
+        if (!pi || warnedP.has(key)) continue;
+        warnedP.add(key);
+        bad.push(`${pi.name} (${pi.format})`);
+      }
+      if (bad.length) store.toast(`Plugins no disponibles en este equipo (quedan en silencio; sus ajustes se conservan en el proyecto): ${bad.join(', ')}. Los plugins son binarios de cada sistema: instala la versión para ${s.info?.platform ?? 'este sistema'}.`);
+    });
+  }
   await restoreAutosave().catch(() => false);
   installKeyboard();
   void initMidi();
