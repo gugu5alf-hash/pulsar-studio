@@ -66,6 +66,7 @@ portable:
 mac:
   target: [dmg, zip]   # la arquitectura se elige en la línea de órdenes (--arm64, --x64 o --universal)
   category: public.app-category.music
+  artifactName: PulsarStudio-${version}-mac-${arch}.${ext}
   icon: build/icon.png
   hardenedRuntime: true
   gatekeeperAssess: false
@@ -79,5 +80,3 @@ mac:
   x64ArchFiles: "Contents/Resources/native/pulsar-host.app/**"
 dmg:
   artifactName: PulsarStudio-${version}-${arch}.dmg
-zip:
-  artifactName: PulsarStudio-${version}-mac-${arch}.zip
