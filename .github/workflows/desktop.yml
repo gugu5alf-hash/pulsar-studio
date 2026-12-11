@@ -246,7 +246,8 @@ jobs:
           if [ -z "$CSC_LINK" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "::warning::Sin certificado de firma: el instalador de ${{ matrix.name }} va SIN FIRMAR (aviso de SmartScreen / Gatekeeper)"
-            [ "$RUNNER_OS" = "macOS" ] && EXTRA="-c.mac.identity=-"
+            # macOS: firma ad hoc ("-"), obligatoria para ejecutar en Apple Silicon; no sustituye a Developer ID
+            if [ "$RUNNER_OS" = "macOS" ]; then perl -pi -e 's/^  hardenedRuntime: true$/  hardenedRuntime: true\n  identity: "-"/' electron-builder.yml; grep -n -A1 "hardenedRuntime" electron-builder.yml; fi
           elif [ "$RUNNER_OS" = "macOS" ] && [ -n "$APPLE_ID" ]; then EXTRA="-c.mac.notarize=true"; fi
           npx electron-builder ${{ matrix.builder }} --publish never $EXTRA
           ls -la release
