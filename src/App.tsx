@@ -7,7 +7,7 @@ import { Playlist } from './ui/windows/Playlist';
 import { PianoRoll } from './ui/windows/PianoRoll';
 import { Mixer } from './ui/windows/Mixer';
 import { ChannelWindow, FxWindow, AutomationWindow } from './ui/windows/Plugins';
-import { ExportWindow, PrefsWindow, HistoryWindow, ShortcutsWindow } from './ui/windows/Aux';
+import { ExportWindow, PrefsWindow, HistoryWindow, ShortcutsWindow } from './ui/windows/Auxiliares';
 import { MidiWindow } from './ui/windows/MidiWindow';
 import { PianoKeyboard } from './ui/windows/PianoKeyboard';
 import { RecorderWindow } from './ui/windows/RecorderWindow';

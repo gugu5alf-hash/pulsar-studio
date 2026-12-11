@@ -89,6 +89,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
+      - name: Binario de Electron
+        run: node node_modules/electron/install.js
       - shell: bash
         run: mkdir -p "$INFORMES" && node -e "console.log(process.platform, process.arch)" | tee "$INFORMES/sistema.txt" && (sw_vers 2>/dev/null || cmd //c ver 2>/dev/null || lsb_release -a 2>/dev/null) | tee -a "$INFORMES/sistema.txt"
 
