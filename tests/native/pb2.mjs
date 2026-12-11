@@ -1,0 +1,22 @@
+import { _electron } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const app = await _electron.launch({ executablePath: '/home/user/daw/node_modules/electron/dist/electron', args: ['--no-sandbox', '/home/user/daw'], env: { ...process.env, PULSAR_HOST: '/home/user/daw/native/bin/pulsar-host' } });
+const page = await app.firstWindow();
+await page.waitForTimeout(2500);
+const out = await page.evaluate(async () => {
+  const st = __pulsar.store; const d = __pulsar.demoProject(); d.clips = []; d.automations = []; d.bpm = 120; d.channels = []; d.patterns.forEach((pt) => { pt.steps = {}; pt.notes = {}; pt.length = 16; }); d.mixer.forEach((m) => { m.fx = m.fx.map(() => null); });
+  st.replaceProject(d); st.setState({ mode: 'pattern' });
+  const syn = __pulsar.native.useNative.getState().list.find((x) => x.name === 'Pulsar Test Synth');
+  const id = __pulsar.actions.addNativeInstrument(syn);
+  st.mutate('n', (q) => { q.patterns.find((x) => x.id === q.currentPattern).notes[id] = [{ id: 'n1', key: 69, start: 0, len: 384 * 2, vel: 1 }]; });
+  const freqAt = (x, sr, a, b) => { let zc = 0, first = -1, last = -1; for (let i = a + 1; i < b; i++) if (x[i - 1] < 0 && x[i] >= 0) { zc++; if (first < 0) first = i; last = i; } return +((zc - 1) / ((last - first) / sr)).toFixed(1); };
+  const r = async () => (await __pulsar.renderProject(st.getState().project, { mode: 'pattern', sampleRate: 48000, tailSec: 0 })).getChannelData(0);
+  const res = {};
+  res.sinBend = freqAt(await r(), 48000, 4800, 40000);
+  st.mutate('b', (q) => { q.channels[0].bend = 1; });
+  res.bendMas1 = freqAt(await r(), 48000, 4800, 40000);
+  st.mutate('b', (q) => { q.channels[0].bend = -0.5; });
+  res.bendMenosMedio = freqAt(await r(), 48000, 4800, 40000);
+  return res;
+});
+console.log(JSON.stringify(out));
+await app.close();

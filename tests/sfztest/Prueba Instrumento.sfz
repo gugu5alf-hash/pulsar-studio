@@ -1,0 +1,17 @@
+// SFZ de prueba para Pulsar Studio
+<control>
+default_path=smp/
+set_cc100=127
+#define $REL 0.4
+<global>
+ampeg_release=$REL
+ampeg_attack=0.001
+ampeg_attack_oncc100=0.2
+pan=-50
+pan_oncc10=100
+<group> lovel=1 hivel=63
+<region> sample=A4_soft.wav lokey=0 hikey=63 pitch_keycenter=69 volume=-6
+<group> lovel=64 hivel=127 fil_type=lpf_2p cutoff=500 fileg_depth=2400 fileg_decay=0.5 fileg_sustain=50
+<region> sample=A3.wav lokey=0 hikey=63 pitch_keycenter=A3
+<region> sample=A4.wav lokey=64 hikey=127 pitch_keycenter=69 loop_mode=loop_continuous loop_start=1000 loop_end=1200
+<region> sample=missing.wav key=20 trigger=release

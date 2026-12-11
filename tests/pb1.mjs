@@ -1,0 +1,44 @@
+import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
+const errs = [];
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errs.push(m.text()); });
+page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+await page.goto('http://localhost:8765/index.html');
+await page.waitForTimeout(1000);
+await page.mouse.click(1200, 900);
+const P = (f, a) => page.evaluate(f, a);
+const out = await P(async () => {
+  const st = __pulsar.store; const d = __pulsar.demoProject(); d.clips = []; d.automations = []; d.bpm = 120; d.tempo = [];
+  d.channels = []; d.patterns.forEach((pt) => { pt.steps = {}; pt.notes = {}; pt.length = 16; });
+  st.replaceProject(d); st.setState({ mode: 'pattern' });
+  const id = __pulsar.actions.addChannel('synth');
+  st.mutate('s', (q) => { const c = q.channels.find((x) => x.id === id); c.synth.osc = c.synth.osc.map((o, i) => ({ ...o, wave: 'sine', level: i === 0 ? 1 : 0, coarse: 0, fine: 0 })); c.synth.glide = 0; c.synth.cutoff = 18000; c.synth.filterEnv = 0; c.synth.attack = 0.001; c.synth.sustain = 1;
+    q.patterns.find((x) => x.id === q.currentPattern).notes[id] = [{ id: 'n', key: 69, start: 0, len: 384 * 4, vel: 1 }]; });
+  const freqAt = (x, sr, a, b) => { let zc = 0, first = -1, last = -1; for (let i = a + 1; i < b; i++) if (x[i - 1] < 0 && x[i] >= 0) { zc++; if (first < 0) first = i; last = i; } return (zc - 1) / ((last - first) / sr); };
+  const render = async (mode = 'pattern') => __pulsar.renderProject(st.getState().project, { mode, sampleRate: 48000, tailSec: 0 });
+  const set = (fn) => st.mutate('x', (q) => fn(q.channels.find((x) => x.id === id)));
+  const res = {};
+  let b = await render(); res.sinBend = +freqAt(b.getChannelData(0), 48000, 4800, 40000).toFixed(1);
+  set((c) => { c.bend = 1; }); b = await render(); res.bendMas1_rango2 = +freqAt(b.getChannelData(0), 48000, 4800, 40000).toFixed(1);
+  set((c) => { c.bend = -1; c.bendRange = 12; }); b = await render(); res.bendMenos1_rango12 = +freqAt(b.getChannelData(0), 48000, 4800, 40000).toFixed(1);
+  set((c) => { c.bend = 0; c.bendRange = 2; });
+  // automatización: clip de patrón + curva escalonada (0 en la 1ª mitad, +1 en la 2ª)
+  __pulsar.actions.createAutomation(`ch:${id}:bend`);
+  st.mutate('a', (q) => { const a = q.automations[0]; a.points = [{ t: 0, v: 0.5 }, { t: 768, v: 0.5 }, { t: 769, v: 1 }, { t: 1536, v: 1 }]; q.clips.push({ id: 'cp', kind: 'pattern', track: 5, start: 0, length: 1536, offset: 0, patternId: q.currentPattern }); });
+  b = await render('song'); const x = b.getChannelData(0);
+  res.autoPrimeraMitad = +freqAt(x, 48000, 4800, 40000).toFixed(1); res.autoSegundaMitad = +freqAt(x, 48000, 200000, 260000).toFixed(1); st.mutate("del", (q) => { q.automations = []; q.clips = q.clips.filter((k) => k.kind !== "automation"); }); st.setState({ mode: "pattern" });
+  // rueda MIDI en vivo: mueve el bend del canal en el grafo
+  st.setState({ selectedChannel: id });
+  const stopN = __pulsar.engine.previewNote(id, 69, 1); __pulsar.injectMidi([0xe0, 0x7f, 0x7f]);
+  const c = __pulsar.engine.graph.chans.get(id);
+  await new Promise((r) => setTimeout(r, 50));
+  res.ruedaArriba_cents = Math.round(c.bend.offset.value); res.norm = c.bendNorm; res.state = __pulsar.engine.ctx.state; res.tgt = [st.getState().pianoChannel, id];
+  __pulsar.injectMidi([0xe0, 0x00, 0x40]);
+  await new Promise((r) => setTimeout(r, 50));
+  res.ruedaCentro_cents = Math.round(c.bend.offset.value); stopN?.();
+  return res;
+});
+console.log(JSON.stringify(out));
+console.log(errs.join('\n') || 'no errors');
+await browser.close();

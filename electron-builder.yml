@@ -1,0 +1,83 @@
+# Empaquetado de escritorio (electron-builder). Un solo código: la interfaz (dist/index.html, Vite) + Electron
+# + el motor nativo pulsar-host (JUCE) + la biblioteca de instrumentos.
+#   Linux:   npx electron-builder --linux AppImage deb        (se puede compilar en Linux)
+#   Windows: npx electron-builder --win nsis portable         (en Windows o en GitHub Actions)
+#   macOS:   npx electron-builder --mac dmg zip --arm64  /  --x64  (una compilación por arquitectura, en macOS o
+#            en GitHub Actions; --universal también funciona y junta las dos)
+# Antes: `npm run build` (interfaz) y el binario del motor en native/bin (ver BUILD.md).
+appId: studio.pulsar.app
+productName: Pulsar Studio
+executableName: pulsar-studio
+copyright: Pulsar Studio
+directories:
+  output: release
+  buildResources: build
+files:
+  - electron/**
+  - dist/index.html
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: native/bin
+    to: native
+    filter: ["pulsar-host", "pulsar-host.exe", "pulsar-host.app/**"]
+  - from: instruments
+    to: instruments
+    filter: ["**/*"]
+  - from: LICENSES
+    to: LICENSES
+  - from: LICENSE
+    to: LICENSE.txt
+asar: true
+publish: null
+linux:
+  target: [AppImage, deb]
+  category: Audio
+  icon: build/icon.png
+  maintainer: "Pulsar Studio <pulsar-studio@pulsar-studio.invalid>"   # cambiar por un contacto real antes de publicar
+  synopsis: Estación de trabajo de audio digital basada en patrones
+  description: Pulsar Studio, DAW basado en patrones con motor de audio nativo (JUCE), instrumentos multisample y plugins VST3.
+  executableArgs: []
+deb:
+  # JACK y PipeWire se cargan en tiempo de ejecución si están instalados; ALSA es obligatorio
+  depends: [libasound2, libgtk-3-0, libnss3, libxss1, libxtst6, libfreetype6, libcurl4]
+  recommends: [libjack-jackd2-0 | libjack0, pipewire-jack]
+appImage:
+  artifactName: PulsarStudio-${version}-${arch}.AppImage
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.png
+  # firma: CSC_LINK / CSC_KEY_PASSWORD (certificado de firma de código). Sin certificado se genera sin firmar.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Pulsar Studio
+  artifactName: PulsarStudio-Setup-${version}.exe
+  license: LICENSE
+portable:
+  artifactName: PulsarStudio-Portable-${version}.exe
+mac:
+  target: [dmg, zip]   # la arquitectura se elige en la línea de órdenes (--arm64, --x64 o --universal)
+  category: public.app-category.music
+  icon: build/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Pulsar Studio necesita la entrada de audio para grabar.
+  # firma: CSC_LINK / CSC_KEY_PASSWORD (Developer ID Application); notarización: APPLE_ID,
+  # APPLE_APP_SPECIFIC_PASSWORD y APPLE_TEAM_ID. Sin ellos se genera sin firmar ni notarizar.
+  notarize: false
+  x64ArchFiles: "Contents/Resources/native/pulsar-host.app/**"
+dmg:
+  artifactName: PulsarStudio-${version}-${arch}.dmg
+zip:
+  artifactName: PulsarStudio-${version}-mac-${arch}.zip

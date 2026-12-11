@@ -1,0 +1,11 @@
+import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 950 } });
+await page.goto('file:///mnt/project-files/pulsar-studio/PulsarStudio.html');
+await page.waitForTimeout(1000);
+await page.mouse.click(1500, 900);
+await page.evaluate(() => { const s = __pulsar.store; s.replaceProject(__pulsar.demoProject()); s.setState({ mode: 'song', pianoChannel: s.getState().project.channels[7].id }); s.mutate('x', d => { d.currentPattern = d.patterns[4].id; }); s.closeWindow('channelRack'); s.openWindow('pianoRoll'); s.setWindow('pianoRoll', { x: 520, y: 250, w: 840, h: 420 }); s.setWindow('playlist', { w: 1360, h: 640 }); });
+await page.keyboard.press('Space');
+await page.waitForTimeout(9000);
+await page.screenshot({ path: '/mnt/project-files/pulsar-studio/captura-demo.png' });
+await browser.close();

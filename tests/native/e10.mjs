@@ -1,0 +1,22 @@
+// Ventana de Preferencias: sección del motor de audio nativo (captura) y cambio a Web Audio y de vuelta.
+import { _electron } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const app = await _electron.launch({ executablePath: '/home/user/daw/node_modules/electron/dist/electron', args: ['--no-sandbox', '/home/user/daw'], env: { ...process.env, PULSAR_HOST: '/home/user/daw/native/bin/pulsar-host' } });
+const page = await app.firstWindow(); const errs = [];
+page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+await page.setViewportSize({ width: 1600, height: 950 }).catch(() => {});
+await page.waitForTimeout(3000);
+const P = (f, a) => page.evaluate(f, a);
+await page.keyboard.press('F10');
+await page.waitForTimeout(800);
+const win = page.locator('[data-win="prefs"]');
+await win.screenshot({ path: '/tmp/e10-prefs.png' });
+console.log('selects', JSON.stringify(await win.locator('select').evaluateAll((els) => els.slice(0, 6).map((e) => [e.value, [...e.options].map((o) => o.text).slice(0, 4)]))));
+console.log('estado', await win.locator('text=/activo|abierto|cerrado/').first().innerText().catch(() => '?'));
+await win.locator('select').first().selectOption('web');
+await page.waitForTimeout(800);
+console.log('tras elegir web', await P(() => __pulsar.engine.backend));
+await win.locator('select').first().selectOption('auto');
+await page.waitForTimeout(1500);
+console.log('tras volver a nativo', await P(() => __pulsar.engine.backend), JSON.stringify(await P(() => __pulsar.nativeEngine.useAudioDevice.getState().current?.type)));
+console.log(errs.join('\n') || 'sin errores');
+await app.process().kill(); process.exit(0);

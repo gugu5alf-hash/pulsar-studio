@@ -1,0 +1,310 @@
+# Compila, prueba e instala Pulsar Studio de escritorio en Windows x64, macOS Intel, macOS Apple Silicon y Linux.
+# Cada sistema es un trabajo aparte y deja su propio artefacto (instaladores + informes de prueba).
+#
+# Lo que estas máquinas pueden comprobar y lo que no (ver PRUEBAS.md):
+#   · Son máquinas virtuales sin tarjeta de sonido ni MIDI físicos. Se instala una tarjeta VIRTUAL (VB-CABLE en
+#     Windows, Background Music en macOS, JACK dummy en Linux) para que el audio en vivo y la grabación pasen de
+#     verdad por WASAPI / DirectSound / ASIO (vía FlexASIO) / CoreAudio / JACK. Eso no sustituye a una interfaz real.
+#   · Windows es Windows Server 2025 (mismo núcleo que Windows 11 24H2), no Windows 11 de escritorio.
+#   · Solo se prueban los plugins de prueba de este repositorio; ningún plugin comercial.
+name: escritorio
+on:
+  workflow_dispatch:
+    inputs:
+      sistemas:
+        description: 'Sistemas a compilar, separados por comas'
+        default: 'windows-x64,macos-arm64,macos-x64,linux-x64'
+  push:
+    tags: ['v*']
+concurrency:
+  group: escritorio-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  JUCE_TAG: '8.0.9'
+  NODE_VERSION: 22
+jobs:
+  biblioteca:
+    name: Biblioteca de instrumentos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: instruments
+          key: instruments-v2-${{ hashFiles('tools/buildlib.ts', 'tools/fetch-instrument-sources.sh', 'src/instruments/*.ts') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          npm ci
+          tools/fetch-instrument-sources.sh ../libsrc
+          npx rolldown tools/buildlib.ts -o ../buildlib.mjs -p node
+          node ../buildlib.mjs ../libsrc instruments
+      - run: du -sh instruments && ls instruments
+      - uses: actions/upload-artifact@v4
+        with: { name: instruments, path: instruments, retention-days: 3, compression-level: 0 }
+
+  sistemas:
+    name: Sistemas
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env: { PEDIDOS: "${{ inputs.sistemas || 'windows-x64,macos-arm64,macos-x64,linux-x64' }}" }
+        run: |
+          node -e '
+            const all = [
+              { name: "windows-x64", os: "windows-2025",   builder: "--win nsis portable --x64" },
+              { name: "macos-arm64", os: "macos-15",       builder: "--mac dmg zip --arm64" },
+              { name: "macos-x64",   os: "macos-15-intel", builder: "--mac dmg zip --x64" },
+              { name: "linux-x64",   os: "ubuntu-24.04",   builder: "--linux AppImage deb --x64" } ];
+            const want = process.env.PEDIDOS.split(",").map((s) => s.trim());
+            const inc = all.filter((x) => want.includes(x.name));
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify({ include: inc }) + "\n");
+            console.log(inc.map((x) => x.name).join(", "));'
+
+  compilar:
+    name: ${{ matrix.name }}
+    needs: [biblioteca, sistemas]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.sistemas.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      DAW_DIR: ${{ github.workspace }}
+      PLAYWRIGHT_MJS: ${{ github.workspace }}/node_modules/playwright/index.mjs
+      INFORMES: ${{ github.workspace }}/informes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - shell: bash
+        run: mkdir -p "$INFORMES" && node -e "console.log(process.platform, process.arch)" | tee "$INFORMES/sistema.txt" && (sw_vers 2>/dev/null || cmd //c ver 2>/dev/null || lsb_release -a 2>/dev/null) | tee -a "$INFORMES/sistema.txt"
+
+      # ---------- dependencias de compilación ----------
+      - name: JUCE ${{ env.JUCE_TAG }}
+        shell: bash
+        run: git clone -q --depth 1 --branch "$JUCE_TAG" https://github.com/juce-framework/JUCE.git native/JUCE
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev jackd2 libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libgl1-mesa-dev libcurl4-openssl-dev xvfb
+      - name: Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Compilador de Windows (MSVC)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - name: SDK de ASIO de Steinberg (GPLv3)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          URL="${{ vars.ASIO_SDK_URL }}"; [ -z "$URL" ] && URL="https://www.steinberg.net/asiosdk"
+          if curl -fsSL -o asiosdk.zip "$URL" && 7z x -oasiosdk asiosdk.zip > /dev/null; then
+            H=$(find asiosdk -name asio.h -path '*common*' | head -1)
+            if [ -n "$H" ]; then D=$(cd "$(dirname "$H")/.." && pwd -W); echo "ASIO_DIR=$D" >> $GITHUB_ENV; echo "SDK de ASIO en $D"; ls "$(dirname "$H")/.."; fi
+          fi
+          [ -f asiosdk.zip ] || echo "::warning::No se pudo descargar el SDK de ASIO: se compila sin ASIO (WASAPI y DirectSound siguen)"
+
+      # ---------- motor nativo ----------
+      - name: Motor nativo (pulsar-host) y plugins de prueba
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then EXTRA="-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"; fi
+          if [ -n "$ASIO_DIR" ]; then EXTRA="$EXTRA -DPULSAR_ASIO_SDK=$ASIO_DIR"; fi
+          cmake -S native -B native/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR="$PWD/native/JUCE" $EXTRA
+          cmake --build native/build --config Release
+          mkdir -p native/bin
+          A=native/build/pulsar-host/PulsarHost_artefacts/Release
+          case "$RUNNER_OS" in
+            Windows) cp "$A/pulsar-host.exe" native/bin/ ;;
+            macOS)   cp -R "$A/pulsar-host.app" native/bin/; lipo -info native/bin/pulsar-host.app/Contents/MacOS/pulsar-host ;;
+            *)       cp "$A/pulsar-host" native/bin/ ;;
+          esac
+          ls -la native/bin
+          find native/build/test-plugins -maxdepth 4 \( -name '*.vst3' -o -name '*.component' \) | tee "$INFORMES/plugins-compilados.txt"
+      - name: Plugins AudioUnit de prueba (instalar y validar con auval)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          find native/build/test-plugins -name '*.component' -maxdepth 4 -exec cp -R {} ~/Library/Audio/Plug-Ins/Components/ \;
+          killall -9 AudioComponentRegistrar 2>/dev/null || true; sleep 3
+          auval -a | grep -i plsr | tee "$INFORMES/auval-lista.txt" || true
+          set +e
+          auval -v aufx Ptg2 Plsr > "$INFORMES/auval-gain.txt" 2>&1; G=$?
+          auval -v aumu Pts2 Plsr > "$INFORMES/auval-synth.txt" 2>&1; S=$?
+          tail -3 "$INFORMES/auval-gain.txt" "$INFORMES/auval-synth.txt"
+          echo "auval gain=$G synth=$S" | tee "$INFORMES/auval.txt"
+          [ $G -eq 0 ] && [ $S -eq 0 ]
+
+      # ---------- tarjeta de sonido y MIDI virtuales ----------
+      - name: Tarjeta de sonido virtual (VB-CABLE / Background Music)
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        uses: LABSN/sound-ci-helpers@v1
+      - name: JACK (Linux, servidor dummy)
+        if: runner.os == 'Linux'
+        run: |
+          (jackd -d dummy -r 48000 -p 256 > jackd.log 2>&1 &) ; sleep 3; jack_lsp || cat jackd.log
+      - name: FlexASIO (controlador ASIO libre, para probar la ruta ASIO sin interfaz física)
+        if: runner.os == 'Windows' && env.ASIO_DIR != ''
+        continue-on-error: true
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          U=$(gh api repos/dechamps/FlexASIO/releases/latest --jq '.assets[] | select(.name|endswith(".exe")) | .browser_download_url' | head -1)
+          echo "FlexASIO: $U"; curl -fsSL -o flexasio.exe "$U"
+          ./flexasio.exe //VERYSILENT //SUPPRESSMSGBOXES //NORESTART; sleep 5
+          reg query "HKLM\\SOFTWARE\\ASIO" //s | tee "$INFORMES/asio-drivers.txt"
+      - name: Puerto MIDI virtual (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 -m pip install --break-system-packages --user python-rtmidi || python3 -m pip install --user python-rtmidi
+          nohup python3 tools/ci/midi-virtual.py 3000 > midi-virtual.log 2>&1 &
+          sleep 3; cat midi-virtual.log
+          echo "PLAT_MIDI_IN=Pulsar CI MIDI" >> $GITHUB_ENV
+      - name: Dispositivos de audio del sistema
+        continue-on-error: true
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) powershell -Command "Get-PnpDevice -Class MEDIA,AudioEndpoint -ErrorAction SilentlyContinue | Format-Table -AutoSize Status,Class,FriendlyName | Out-String -Width 200" ;;
+            macOS) system_profiler SPAudioDataType ;;
+            *) aplay -l || true ;;
+          esac | tee "$INFORMES/dispositivos-sistema.txt"
+
+      # ---------- interfaz y pruebas ----------
+      - uses: actions/download-artifact@v4
+        with: { name: instruments, path: instruments }
+      - name: Texto completo de la licencia AGPLv3
+        shell: bash
+        run: curl -fsSL -o LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt && head -3 LICENSES/AGPL-3.0.txt
+      - run: npm run build
+      - name: Prueba del motor nativo sin Electron (protocolo, plugins VST3, tipos de dispositivo)
+        shell: bash
+        env:
+          PULSAR_TEST_VST: ${{ github.workspace }}/native/build/test-plugins
+        run: |
+          case "$RUNNER_OS" in
+            Windows) export PULSAR_HOST=$PWD/native/bin/pulsar-host.exe ;;
+            macOS)   export PULSAR_HOST=$PWD/native/bin/pulsar-host.app/Contents/MacOS/pulsar-host ;;
+            *)       export PULSAR_HOST=$PWD/native/bin/pulsar-host ;;
+          esac
+          node tests/native/proto.cjs 2>&1 | tee "$INFORMES/proto.txt"
+          grep -q "Pulsar Test Synth" "$INFORMES/proto.txt"
+      - name: Prueba de la app (audio, grabación, MIDI, plugins, instrumentos) — carpeta de desarrollo
+        shell: bash
+        env:
+          PULSAR_TEST_VST: ${{ github.workspace }}/native/build/test-plugins
+          PLAT_REPORT: ${{ github.workspace }}/informes/app-desarrollo.json
+        run: |
+          RUN=""; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a"
+          $RUN node tests/native/plat.mjs 2>&1 | tee "$INFORMES/app-desarrollo.txt"; exit ${PIPESTATUS[0]}
+      - name: Instrumentos (motor nativo = web, 28 instrumentos) e integración
+        shell: bash
+        env: { CI_NO_DEVICE: '1' }
+        run: |
+          RUN=""; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a"
+          $RUN node tests/native/e11.mjs 2>&1 | tee "$INFORMES/e11.txt"; A=${PIPESTATUS[0]}
+          $RUN node tests/native/e13.mjs 2>&1 | tee "$INFORMES/e13.txt"; B=${PIPESTATUS[0]}
+          [ $A -eq 0 ] && [ $B -eq 0 ]
+
+      # ---------- instaladores ----------
+      - name: Instaladores
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          EXTRA=""
+          if [ -z "$CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "::warning::Sin certificado de firma: el instalador de ${{ matrix.name }} va SIN FIRMAR (aviso de SmartScreen / Gatekeeper)"
+            [ "$RUNNER_OS" = "macOS" ] && EXTRA="-c.mac.identity=-"
+          elif [ "$RUNNER_OS" = "macOS" ] && [ -n "$APPLE_ID" ]; then EXTRA="-c.mac.notarize=true"; fi
+          npx electron-builder ${{ matrix.builder }} --publish never $EXTRA
+          ls -la release
+
+      # ---------- instalar y abrir la app instalada ----------
+      - name: Instalar y abrir (Windows, instalador EXE)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PULSAR_TEST_VST: ${{ github.workspace }}\native\build\test-plugins
+          PLAT_REPORT: ${{ github.workspace }}\informes\app-instalada.json
+        run: |
+          $setup = Get-ChildItem release\PulsarStudio-Setup-*.exe | Select-Object -First 1
+          Write-Host "Instalando $($setup.Name)"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Pulsar Studio'
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Pulsar Studio.lnk'
+          $info = [ordered]@{ instalado = $exe.FullName; menuInicio = (Test-Path $lnk); motor = (Test-Path (Join-Path $dir 'resources\native\pulsar-host.exe')); biblioteca = (Test-Path (Join-Path $dir 'resources\instruments\index.json')) }
+          $info | ConvertTo-Json | Tee-Object "$env:INFORMES\instalacion.json"
+          if (-not $exe -or -not $info.menuInicio -or -not $info.motor) { throw 'instalación incompleta' }
+          node tests/native/plat.mjs $exe.FullName 2>&1 | Tee-Object "$env:INFORMES\app-instalada.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'la app instalada no pasó la prueba' }
+          $un = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S' -Wait; Start-Sleep 5
+          "desinstalado: $(-not (Test-Path (Join-Path $dir 'resources\native\pulsar-host.exe')))" | Tee-Object -Append "$env:INFORMES\instalacion.json"
+      - name: Instalar y abrir (macOS, DMG)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PULSAR_TEST_VST: ${{ github.workspace }}/native/build/test-plugins
+          PLAT_REPORT: ${{ github.workspace }}/informes/app-instalada.json
+        run: |
+          DMG=$(ls release/*.dmg | head -1); echo "Montando $DMG"
+          MP=$(hdiutil attach -nobrowse "$DMG" | tail -1 | awk -F'\t' '{print $NF}')
+          cp -R "$MP/Pulsar Studio.app" /Applications/; hdiutil detach "$MP"
+          APP="/Applications/Pulsar Studio.app"; EXE="$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS" | head -1)"
+          { echo "app: $EXE"; file "$EXE"; lipo -info "$APP/Contents/Resources/native/pulsar-host.app/Contents/MacOS/pulsar-host";
+            codesign -dv "$APP" 2>&1 | head -5; spctl -a -vv "$APP" 2>&1 || echo "Gatekeeper: rechazada (sin firma Developer ID / notarización)"; } | tee "$INFORMES/instalacion.txt"
+          node tests/native/plat.mjs "$EXE" 2>&1 | tee "$INFORMES/app-instalada.txt"; exit ${PIPESTATUS[0]}
+      - name: Instalar y abrir (Linux, .deb y AppImage)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PULSAR_TEST_VST: ${{ github.workspace }}/native/build/test-plugins
+          PLAT_REPORT: ${{ github.workspace }}/informes/app-instalada.json
+        run: |
+          sudo apt-get install -y ./release/*.deb
+          EXE="/opt/Pulsar Studio/pulsar-studio"; ls -la "/opt/Pulsar Studio" | tee "$INFORMES/instalacion.txt"
+          xvfb-run -a node tests/native/plat.mjs "$EXE" 2>&1 | tee "$INFORMES/app-instalada.txt"; exit ${PIPESTATUS[0]}
+
+      - name: Resumen
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## ${{ matrix.name }}"
+            for f in app-desarrollo app-instalada; do [ -f "$INFORMES/$f.txt" ] && { echo "### $f"; echo '```'; grep -E '^(motor|audioEnVivo|grabacion|midi|plugins|instrumentoBiblioteca|RESULTADO)' "$INFORMES/$f.txt" | cut -c1-900; echo '```'; }; done
+            [ -f "$INFORMES/auval.txt" ] && { echo "### auval"; cat "$INFORMES/auval.txt"; }
+          } >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulsar-studio-${{ matrix.name }}
+          compression-level: 0
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            informes/

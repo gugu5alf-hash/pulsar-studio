@@ -1,0 +1,57 @@
+import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const ctx = await browser.newContext({ viewport: { width: 1600, height: 950 } });
+await ctx.grantPermissions(['microphone']);
+const page = await ctx.newPage();
+const errs = [];
+page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errs.push(m.text()); });
+await page.goto('http://localhost:8765/index.html');
+await page.waitForTimeout(1000);
+await page.mouse.click(1200, 880);
+const P = (f) => page.evaluate(f);
+// pista 3 (índice 2) con clic derecho > Grabar audio en esta pista
+await P(() => { const st=__pulsar.store; const s=st.getState(); const w={...s.windows}; for (const k of Object.keys(w)) if (k!=='playlist') w[k]={...w[k],open:false}; st.setState({windows:w}); });
+await page.waitForTimeout(200);
+await page.locator('.pl-track-head').nth(2).click({ button: 'right' });
+await page.locator('.ctxmenu .mi', { hasText: 'Grabar audio en esta pista' }).click();
+await page.waitForTimeout(200);
+await page.locator('[data-win="recorder"] button', { hasText: 'Activar entrada' }).click();
+await page.waitForTimeout(1000);
+console.log('status', await page.locator('[data-win="recorder"] .toolbar .lbl').innerText());
+// sin cuenta atrás para el primer test, con canción sonando
+await P(() => { __pulsar.store.setPosition = 0; });
+await page.locator('[data-win="recorder"] input[type=checkbox]').nth(1).uncheck();
+await page.locator('[data-win="recorder"] button', { hasText: 'Grabar' }).first().click();
+await page.waitForTimeout(2000);
+await page.screenshot({ path: '/tmp/r1a.png' });
+await page.locator('[data-win="recorder"] button', { hasText: 'Detener' }).click();
+await page.waitForTimeout(800);
+console.log('clips', JSON.stringify(await P(() => __pulsar.store.getState().project.clips.map(c => [c.kind, c.track, c.start, c.length, c.recorded]))));
+// segunda toma con cuenta atrás y en estéreo, pausa
+await page.locator('[data-win="recorder"] input[type=checkbox]').nth(1).check();
+await page.locator('[data-win="recorder"] select').nth(1).selectOption('2');
+await page.waitForTimeout(800);
+await P(() => __pulsar.engine.setPosition(384*4));
+await page.locator('[data-win="recorder"] button', { hasText: 'Grabar' }).first().click();
+await page.waitForTimeout(500);
+console.log('countin', await page.locator('[data-win="recorder"] .toolbar .lbl').innerText());
+await page.waitForTimeout(3500);
+await page.locator('[data-win="recorder"] button', { hasText: 'Pausa' }).click();
+await page.waitForTimeout(800);
+console.log('clips2', JSON.stringify(await P(() => __pulsar.store.getState().project.clips.map(c => [c.kind, c.track, c.start, c.length]))));
+console.log('samples', JSON.stringify(await P(() => __pulsar.store.getState().project.samples.filter(s=>s.source==='user').map(s => s.name))));
+const info = await P(() => { const p = __pulsar.store.getState().project; const id = p.samples.filter(s=>s.source==='user').pop().id; const b = window.__pulsar.engine.graph && 0; return id; });
+await page.screenshot({ path: '/tmp/r1b.png' });
+// tercera toma: punch-in con la canción sonando y parada desde el transporte
+await P(() => { __pulsar.engine.setPosition(0); __pulsar.engine.play(); });
+await page.waitForTimeout(700);
+await page.locator('[data-win="recorder"] button', { hasText: 'Grabar' }).first().click();
+await page.waitForTimeout(1500);
+await P(() => __pulsar.engine.stop());
+await page.waitForTimeout(1200);
+console.log('clips3', JSON.stringify(await P(() => __pulsar.store.getState().project.clips.map(c => [c.kind, c.track, c.start, c.length]))));
+console.log('rec status', await P(() => document.querySelector('[data-win="recorder"] .toolbar .lbl').innerText));
+console.log('render peak', await P(async () => { const r = await __pulsar.renderProject(__pulsar.store.getState().project, { mode: 'song', sampleRate: 44100, tailSec: 0 }); return __pulsar.peakOf(r); }));
+console.log(errs.join('\n') || 'no errors');
+await browser.close();

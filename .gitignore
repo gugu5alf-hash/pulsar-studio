@@ -1,0 +1,8 @@
+node_modules
+dist
+release
+instruments
+native/build
+native/JUCE
+native/bin
+*.log

@@ -1,0 +1,22 @@
+Pulsar Studio
+Copyright (C) 2026 los autores de Pulsar Studio
+
+Este programa es software libre: puedes redistribuirlo y/o modificarlo bajo los términos de la
+GNU Affero General Public License publicada por la Free Software Foundation, versión 3 de la licencia
+o (a tu elección) cualquier versión posterior.
+
+Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA; ni siquiera la garantía
+implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR. Consulta la GNU Affero General
+Public License para más detalles: https://www.gnu.org/licenses/agpl-3.0.html
+El texto completo de la licencia está en LICENSES/AGPL-3.0.txt (la compilación automática lo descarga
+de gnu.org; ver BUILD.md).
+
+Por qué AGPLv3: la aplicación de escritorio incluye el motor nativo pulsar-host, que usa JUCE 8, y JUCE
+se ofrece con licencia AGPLv3 o con licencia comercial. Distribuir pulsar-host bajo AGPLv3 obliga a
+ofrecer el código fuente completo de la aplicación a quien la reciba. Si se compra una licencia
+comercial de JUCE, esta elección se puede cambiar.
+
+Código fuente: el código completo (interfaz, Electron, motor nativo, herramientas y pruebas) se
+entrega junto con los instaladores; ver README.md.
+
+Componentes de terceros y licencias de las muestras: LICENSES/TERCEROS.md y LICENSES/INSTRUMENTOS.md.
