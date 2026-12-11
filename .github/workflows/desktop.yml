@@ -121,6 +121,7 @@ jobs:
             if [ -n "$H" ]; then D=$(cd "$(dirname "$H")/.." && pwd -W); echo "ASIO_DIR=$D" >> $GITHUB_ENV; echo "SDK de ASIO en $D"; ls "$(dirname "$H")/.."; fi
           fi
           [ -f asiosdk.zip ] || echo "::warning::No se pudo descargar el SDK de ASIO: se compila sin ASIO (WASAPI y DirectSound siguen)"
+          if [ -n "$(grep ASIO_DIR $GITHUB_ENV)" ]; then python tools/ci/patch-juce-asio.py native/JUCE; fi
 
       # ---------- motor nativo ----------
       - name: Motor nativo (pulsar-host) y plugins de prueba
@@ -302,8 +303,8 @@ jobs:
           {
             echo "## ${{ matrix.name }}"
             for f in app-desarrollo app-instalada; do [ -f "$INFORMES/$f.txt" ] && { echo "### $f"; echo '```'; grep -E '^(motor|audioEnVivo|grabacion|midi|plugins|instrumentoBiblioteca|RESULTADO)' "$INFORMES/$f.txt" | cut -c1-900; echo '```'; }; done
-            [ -f "$INFORMES/auval.txt" ] && { echo "### auval"; cat "$INFORMES/auval.txt"; }
-          } >> $GITHUB_STEP_SUMMARY
+            if [ -f "$INFORMES/auval.txt" ]; then echo "### auval"; cat "$INFORMES/auval.txt"; fi
+          } >> $GITHUB_STEP_SUMMARY || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
