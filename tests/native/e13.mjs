@@ -104,3 +104,4 @@ console.log('RESULTADO', ok ? 'OK' : 'MAL');
 process.exitCode = ok ? 0 : 1;
 console.log(errs.length ? 'errores: ' + errs.join(' | ') : 'sin errores');
 app.process().kill();
+setTimeout(() => process.exit(process.exitCode ?? 0), 2000); // en Windows matar Electron no cierra la conexión de Playwright

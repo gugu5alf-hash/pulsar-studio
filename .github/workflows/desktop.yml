@@ -214,6 +214,7 @@ jobs:
           node tests/native/proto.cjs 2>&1 | tee "$INFORMES/proto.txt"
           grep -q "Pulsar Test Synth" "$INFORMES/proto.txt"
       - name: Prueba de la app (audio, grabación, MIDI, plugins, instrumentos) — carpeta de desarrollo
+        timeout-minutes: 25
         shell: bash
         env:
           PULSAR_TEST_VST: ${{ github.workspace }}/native/build/test-plugins
@@ -222,6 +223,7 @@ jobs:
           RUN=""; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a"
           $RUN node tests/native/plat.mjs 2>&1 | tee "$INFORMES/app-desarrollo.txt"; exit ${PIPESTATUS[0]}
       - name: Instrumentos (motor nativo = web, 28 instrumentos) e integración
+        timeout-minutes: 25
         shell: bash
         env: { CI_NO_DEVICE: '1' }
         run: |
@@ -251,6 +253,7 @@ jobs:
 
       # ---------- instalar y abrir la app instalada ----------
       - name: Instalar y abrir (Windows, instalador EXE)
+        timeout-minutes: 25
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -272,6 +275,7 @@ jobs:
           Start-Process $un.FullName -ArgumentList '/S' -Wait; Start-Sleep 5
           "desinstalado: $(-not (Test-Path (Join-Path $dir 'resources\native\pulsar-host.exe')))" | Tee-Object -Append "$env:INFORMES\instalacion.json"
       - name: Instalar y abrir (macOS, DMG)
+        timeout-minutes: 25
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -286,6 +290,7 @@ jobs:
             codesign -dv "$APP" 2>&1 | head -5; spctl -a -vv "$APP" 2>&1 || echo "Gatekeeper: rechazada (sin firma Developer ID / notarización)"; } | tee "$INFORMES/instalacion.txt"
           node tests/native/plat.mjs "$EXE" 2>&1 | tee "$INFORMES/app-instalada.txt"; exit ${PIPESTATUS[0]}
       - name: Instalar y abrir (Linux, .deb y AppImage)
+        timeout-minutes: 25
         if: runner.os == 'Linux'
         shell: bash
         env:

@@ -73,7 +73,14 @@ for (const t of devs.filter((x) => x.outputs.length)) {
   const r = await P(async (type) => {
     const ne = __pulsar.nativeEngine; const out = {};
     try {
-      const c = await Promise.race([ne.openDevice({ type, output: undefined, input: undefined, sampleRate: 48000, bufferSize: 256 }), new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo agotado al abrir')), 15000))]);
+      // algunos modos (p. ej. WASAPI exclusivo) solo aceptan el formato nativo del dispositivo: se prueban varios
+      let c = null; const tries = [];
+      for (const cfg of [{ sampleRate: 48000, bufferSize: 256 }, { sampleRate: 44100, bufferSize: 512 }, { sampleRate: 48000, bufferSize: 480 }, {}]) {
+        try { c = await Promise.race([ne.openDevice({ type, output: undefined, input: undefined, sampleRate: cfg.sampleRate ?? 0, bufferSize: cfg.bufferSize ?? 0 }), new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo agotado al abrir')), 15000))]); break; }
+        catch (e) { tries.push(`${cfg.sampleRate ?? 'auto'}/${cfg.bufferSize ?? 'auto'}: ${String(e?.message ?? e).replace(/^.*Error: /, '')}`); }
+      }
+      if (tries.length) out.intentosFallidos = tries;
+      if (!c) throw new Error('no se pudo abrir con ningún formato');
       __pulsar.engine.setBackend('native');
       Object.assign(out, { output: c.output, sampleRate: c.sampleRate, buffer: c.bufferSize, outLatency: c.outputLatency, sizes: c.sizes });
       await new Promise((r) => setTimeout(r, 400));
@@ -95,11 +102,11 @@ step('audioEnVivo', audio.length ? audio : 'sin dispositivo de salida');
 
 // 3) grabación con bucle salida → entrada
 const loopIn = /CABLE Output|Background Music|BlackHole|Loopback|Monitor of|PulsarStudio/i;
-let recording = 'sin dispositivo de bucle';
+let recording = 'sin dispositivo de bucle'; const recAttempts = [];
 for (const t of devs) {
   const inp = t.inputs.find((n) => loopIn.test(n)) ?? (t.name === 'JACK' ? t.inputs[0] : undefined);
   if (!inp) continue;
-  const outp = t.outputs.find((n) => /CABLE Input|Background Music|BlackHole|Loopback/i.test(n)) ?? t.outputs[0];
+  const outp = t.outputs.find((n) => /CABLE Input|Speakers \(VB-Audio|Background Music|BlackHole|Loopback/i.test(n)) ?? t.outputs[0];
   if (!outp) continue;
   recording = await P(async ({ type, inp, outp }) => {
     const ne = __pulsar.nativeEngine; const out = { type, input: inp, output: outp };
@@ -110,7 +117,7 @@ for (const t of devs) {
       return out;
     } catch (e) { out.error = String(e?.message ?? e); return out; }
   }, { type: t.name, inp, outp });
-  if (recording.error) continue;
+  if (recording.error) { recAttempts.push(recording); continue; }
   if (t.name === 'JACK') { spawnSync('jack_connect', ['PulsarStudio:out_1', 'PulsarStudio:in_1']); spawnSync('jack_connect', ['PulsarStudio:out_2', 'PulsarStudio:in_2']); }
   const rec = await P(async () => {
     const ne = __pulsar.nativeEngine;
@@ -123,8 +130,11 @@ for (const t of devs) {
     return { frames: take.frames, sampleRate: take.sampleRate, overflow: take.overflow, peak: +pk.toFixed(3) };
   });
   recording = { ...recording, ...rec, ok: rec.frames > 0 && rec.peak > 0.01 };
-  break;
+  if (recording.ok) break;
+  recAttempts.push(recording);
 }
+if (recAttempts.length && !recording.ok) recording = { ok: false, intentos: recAttempts };
+else if (recAttempts.length) recording.intentosFallidos = recAttempts;
 step('grabacion', recording);
 await P(async () => { try { await __pulsar.nativeEngine.closeDevice(); } catch { /* */ } __pulsar.nativeEngine.setEngineMode(true); });
 
