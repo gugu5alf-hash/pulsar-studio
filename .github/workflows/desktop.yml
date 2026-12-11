@@ -35,6 +35,12 @@ jobs:
         with:
           path: instruments
           key: instruments-v2-${{ hashFiles('tools/buildlib.ts', 'tools/fetch-instrument-sources.sh', 'src/instruments/*.ts') }}
+      - name: Liberar disco (las fuentes de las muestras ocupan ~12 GB)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune -af > /dev/null || true
+          df -h /
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
