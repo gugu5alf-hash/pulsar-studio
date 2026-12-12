@@ -83,20 +83,43 @@ for (const t of devs.filter((x) => x.outputs.length)) {
       if (!c) throw new Error('no se pudo abrir con ningún formato');
       __pulsar.engine.setBackend('native');
       Object.assign(out, { output: c.output, sampleRate: c.sampleRate, buffer: c.bufferSize, outLatency: c.outputLatency, sizes: c.sizes });
-      await new Promise((r) => setTimeout(r, 400));
-      const m0 = ne.useAudioDevice.getState().meters;
+      await new Promise((r) => setTimeout(r, 600));
+      const m0 = ne.useAudioDevice.getState().meters; const tA = performance.now();
       __pulsar.live.liveNoteOn('mouse', 69, 0.9);
       let mx = 0; const t0 = performance.now();
-      while (performance.now() - t0 < 1000) { await new Promise((r) => setTimeout(r, 30)); const m = ne.useAudioDevice.getState().meters; if (m?.master) mx = Math.max(mx, ...m.master); }
+      while (performance.now() - t0 < 1500) { await new Promise((r) => setTimeout(r, 30)); const m = ne.useAudioDevice.getState().meters; if (m?.master) mx = Math.max(mx, ...m.master); }
       __pulsar.live.liveNoteOff('mouse', 69);
-      const m1 = ne.useAudioDevice.getState().meters;
+      const m1 = ne.useAudioDevice.getState().meters; const secs = (performance.now() - tA) / 1000;
       out.framesAdvanced = (m1?.frame ?? 0) - (m0?.frame ?? 0);
-      out.peak = +mx.toFixed(3); out.xruns = m1?.xruns ?? null; out.noteLatMs = m1?.noteLat ?? null;
-      out.ok = out.framesAdvanced > 0 && mx > 0.01;
+      // ritmo del reloj del dispositivo respecto al tiempo real (1 = correcto; los medidores llegan cada ~33 ms)
+      out.clockRatio = +(out.framesAdvanced / (secs * (c.sampleRate || 48000))).toFixed(2);
+      out.peak = +mx.toFixed(3); out.xruns = m1?.xruns ?? null; out.noteLatMs = m1?.noteLat != null ? +m1.noteLat.toFixed(1) : null;
+      out.ok = out.framesAdvanced > 0 && mx > 0.01 && out.clockRatio > 0.85 && out.clockRatio < 1.15;
+      await ne.closeDevice(); await new Promise((r) => setTimeout(r, 1000));
     } catch (e) { out.error = String(e?.message ?? e); out.ok = false; }
     return out;
   }, t.name);
   audio.push({ type: t.name, ...r });
+}
+// segundo intento de los tipos que fallaron, para distinguir un fallo fijo de uno intermitente
+for (const a of audio.filter((x) => !x.ok)) {
+  const again = await P(async (type) => {
+    const ne = __pulsar.nativeEngine;
+    try {
+      await new Promise((r) => setTimeout(r, 1500));
+      const c = await ne.openDevice({ type, sampleRate: 48000, bufferSize: 256 });
+      await new Promise((r) => setTimeout(r, 600));
+      const m0 = ne.useAudioDevice.getState().meters; const tA = performance.now();
+      __pulsar.live.liveNoteOn('mouse', 69, 0.9); let mx = 0;
+      while (performance.now() - tA < 1500) { await new Promise((r) => setTimeout(r, 30)); const m = ne.useAudioDevice.getState().meters; if (m?.master) mx = Math.max(mx, ...m.master); }
+      __pulsar.live.liveNoteOff('mouse', 69);
+      const m1 = ne.useAudioDevice.getState().meters; const fr = (m1?.frame ?? 0) - (m0?.frame ?? 0);
+      const ratio = +(fr / (((performance.now() - tA) / 1000) * (c.sampleRate || 48000))).toFixed(2);
+      await ne.closeDevice();
+      return { framesAdvanced: fr, clockRatio: ratio, peak: +mx.toFixed(3), ok: fr > 0 && mx > 0.01 && ratio > 0.85 && ratio < 1.15 };
+    } catch (e) { return { error: String(e?.message ?? e), ok: false }; }
+  }, a.type);
+  a.segundoIntento = again;
 }
 step('audioEnVivo', audio.length ? audio : 'sin dispositivo de salida');
 
