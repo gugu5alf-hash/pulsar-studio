@@ -101,7 +101,7 @@ Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/pr1.mjs` (y 
 | Instrumentos bajos de volumen | la biblioteca se normalizaba por el pico más alto de cada instrumento: diferencias de hasta 23 dB | normalización por sonoridad (ponderación K, C3–C5 a velocity 100) a −20 LUFS, sin pasar de −1 dBFS por nota | lvl1 (render con el motor real) | antes −33,0 … −9,8 LUFS; ahora −21,0 … −19,4 LUFS |
 | Falta un detector de acordes | — | nombre del acorde en vivo (C, Am7, G7/B, Cmaj9…, en español y con sus notas) en la barra superior y en el teclado en pantalla; QWERTY, ratón y MIDI | fix1 (incluye MIDI) | 7 de 7 |
 
-Regresión: kbd1 11/11, pr1, pl1, inst2 (motor web) correctos; plat.mjs (app de escritorio, motor nativo, JACK dummy) RESULTADO OK.
+Regresión: kbd1 11/11, pr1, pl1, inst2 (motor web) correctos; pr1 e inst2 con el motor nativo (pulsar-host recompilado de este código) correctos; plat.mjs (app de escritorio, motor nativo, JACK dummy) RESULTADO OK.
 
 Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/fix1.mjs` y `node tests/lvl1.mjs`; `DAW_DIR=$PWD xvfb-run -a node tests/native/close1.mjs` para la X.
 
