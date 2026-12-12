@@ -184,6 +184,16 @@ jobs:
           nohup python3 tools/ci/midi-virtual.py 3000 > midi-virtual.log 2>&1 &
           sleep 3; cat midi-virtual.log
           echo "PLAT_MIDI_IN=Pulsar CI MIDI" >> $GITHUB_ENV
+      - name: Permiso de micrófono (Windows Server lo trae desactivado; sin él no se abre ninguna entrada)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in @($base, "$base\NonPackaged")) { New-Item -Path $k -Force | Out-Null; Set-ItemProperty -Path $k -Name Value -Value 'Allow' }
+          $u = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in @($u, "$u\NonPackaged")) { New-Item -Path $k -Force | Out-Null; Set-ItemProperty -Path $k -Name Value -Value 'Allow' }
+          Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | Format-Table -AutoSize Status,FriendlyName | Out-String -Width 200 | Write-Host
       - name: Dispositivos de audio del sistema
         continue-on-error: true
         shell: bash
@@ -263,11 +273,13 @@ jobs:
         run: |
           $setup = Get-ChildItem release\PulsarStudio-Setup-*.exe | Select-Object -First 1
           Write-Host "Instalando $($setup.Name)"
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Pulsar Studio'
+          Start-Process $setup.FullName -ArgumentList '/S','/currentuser' -Wait
+          $dir = @((Join-Path $env:LOCALAPPDATA 'Programs\Pulsar Studio'), (Join-Path $env:ProgramFiles 'Pulsar Studio')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $dir) { Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Directory | Select-Object FullName | Out-String | Write-Host; throw 'no se encontró la carpeta de instalación' }
+          Write-Host "Instalado en $dir"
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
-          $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Pulsar Studio.lnk'
-          $info = [ordered]@{ instalado = $exe.FullName; menuInicio = (Test-Path $lnk); motor = (Test-Path (Join-Path $dir 'resources\native\pulsar-host.exe')); biblioteca = (Test-Path (Join-Path $dir 'resources\instruments\index.json')) }
+          $lnk = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Pulsar Studio.lnk'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Pulsar Studio.lnk')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $info = [ordered]@{ instalado = $exe.FullName; menuInicio = [bool]$lnk; motor = (Test-Path (Join-Path $dir 'resources\native\pulsar-host.exe')); biblioteca = (Test-Path (Join-Path $dir 'resources\instruments\index.json')) }
           $info | ConvertTo-Json | Tee-Object "$env:INFORMES\instalacion.json"
           if (-not $exe -or -not $info.menuInicio -or -not $info.motor) { throw 'instalación incompleta' }
           node tests/native/plat.mjs $exe.FullName 2>&1 | Tee-Object "$env:INFORMES\app-instalada.txt"
