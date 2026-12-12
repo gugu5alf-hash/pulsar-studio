@@ -276,7 +276,7 @@ jobs:
           $setup = Get-ChildItem release\PulsarStudio-Setup-*.exe | Select-Object -First 1
           Write-Host "Instalando $($setup.Name)"
           Start-Process $setup.FullName -ArgumentList '/S','/currentuser' -Wait
-          $dir = @((Join-Path $env:LOCALAPPDATA 'Programs\Pulsar Studio'), (Join-Path $env:ProgramFiles 'Pulsar Studio')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $dir = @((Join-Path $env:LOCALAPPDATA 'Programs\pulsar-studio'), (Join-Path $env:LOCALAPPDATA 'Programs\Pulsar Studio'), (Join-Path $env:ProgramFiles 'Pulsar Studio')) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $dir) { Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Directory | Select-Object FullName | Out-String | Write-Host; throw 'no se encontró la carpeta de instalación' }
           Write-Host "Instalado en $dir"
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
