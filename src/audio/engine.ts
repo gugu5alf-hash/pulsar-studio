@@ -214,6 +214,9 @@ export class Engine {
       this.graph.tempoOverride = null;
       this.graph.chanCutoff.clear();
       this.graph.sync(this.project);
+      // los canales con carril de pitch bend en algún patrón vuelven a su bend propio
+      const t = this.backend === 'native' ? 0 : this.now();
+      for (const ch of this.project.channels) if (this.project.patterns.some((pt) => pt.bend?.[ch.id]?.length)) this.graph.pitchBend(ch.id, ch.bend ?? 0, t);
     }
   }
 

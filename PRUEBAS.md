@@ -105,6 +105,14 @@ Regresión: kbd1 11/11, pr1, pl1, inst2 (motor web) correctos; pr1 e inst2 con e
 
 Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/fix1.mjs` y `node tests/lvl1.mjs`; `DAW_DIR=$PWD xvfb-run -a node tests/native/close1.mjs` para la X.
 
+## Pitch bend por patrón (2026-12-12)
+
+Reporte: «el bend modifica todos los patrones, no solo el que seleccionas». El pitch bend (rueda del teclado y knob BEND del canal) es del canal, como en una rueda real, así que sonaba en todos los patrones de ese canal. Ahora el Piano Roll tiene un carril **PITCH BEND** por patrón (selector bajo las teclas, donde estaba VELOCITY): lo dibujado solo suena en ese patrón, y al terminar el patrón (o un clip cortado) el canal vuelve a su bend.
+
+| Prueba | Web | Nativo |
+|---|---|---|
+| bend1: canción A (con bend) → B (sin bend), modo patrón, clip cortado, rampa, parar, dibujar / borrar / deshacer | 10 de 10 | 9 de 9 (el bend en vivo al parar se comprueba en web) |
+
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
 1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo

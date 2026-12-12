@@ -5,7 +5,7 @@ import { Icon } from '../components/Icons';
 import { IBtn, startDrag } from '../components/Controls';
 import { STEP_TICKS, barTicks, beatTicks, type Note } from '../../state/types';
 import { SNAP_OPTIONS, snapTicks, snapFloor, snapRound } from '../snap';
-import { patternLength } from '../../audio/sequence';
+import { patternLength, bendAt } from '../../audio/sequence';
 import { engine } from '../../audio/engine';
 import { useTicker } from '../ticker';
 import { patternPlayPos } from './ChannelRack';
@@ -107,6 +107,9 @@ export function PianoRoll() {
   const [ghosts, setGhosts] = useState(true);
   const [lasso, setLasso] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [downKeys, setDownKeys] = useState<Set<number>>(new Set());
+  // carril inferior: velocity o pitch bend del patrón (como los eventos del Piano Roll de un DAW)
+  const [lane, setLane] = useState<'vel' | 'bend'>(() => (localStorage.getItem('pulsar.pr.lane') === 'bend' ? 'bend' : 'vel'));
+  useEffect(() => { localStorage.setItem('pulsar.pr.lane', lane); }, [lane]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
@@ -289,6 +292,47 @@ export function PianoRoll() {
     });
   };
 
+  // ---------- carril de pitch bend del patrón ----------
+  const bendPts = (ch && pat.bend?.[ch.id]) || [];
+  const bendRange = ch?.bendRange ?? 2;
+  const editBend = (label: string, f: (pts: { t: number; v: number }[]) => void, silent = false) => {
+    if (!ch) return;
+    const fn = (d: typeof p) => {
+      const pt = d.patterns.find((x) => x.id === d.currentPattern)!;
+      pt.bend ??= {};
+      const arr = (pt.bend[ch.id] ??= []);
+      f(arr);
+      arr.sort((a, b) => a.t - b.t);
+      if (!arr.length) delete pt.bend[ch.id];
+    };
+    if (silent) mutateSilent(fn); else mutate(label, fn);
+  };
+  const onBendDown = (e: React.PointerEvent) => {
+    if (!ch) return;
+    e.preventDefault();
+    const r = velRef.current!.getBoundingClientRect();
+    const erase = e.button === 2;
+    const at = (ev: { clientX: number; clientY: number }) => ({
+      t: Math.max(0, snapRound((ev.clientX - r.left + velRef.current!.scrollLeft) / ppt, grid)),
+      v: Math.max(-1, Math.min(1, Math.round((1 - (2 * (ev.clientY - r.top)) / VEL_H) * 100) / 100)),
+    });
+    let prev: { t: number; v: number } | null = null;
+    const apply = (ev: { clientX: number; clientY: number }) => {
+      const q = at(ev); if (Math.abs(q.v) < 0.03) q.v = 0;
+      // del punto anterior del arrastre a este: un punto por cada división de la rejilla (rellena los saltos)
+      const p0 = prev ?? q, a = Math.min(p0.t, q.t), b = Math.max(p0.t, q.t);
+      editBend('', (pts) => {
+        for (let i = pts.length - 1; i >= 0; i--) if (pts[i].t >= a && pts[i].t <= b) pts.splice(i, 1);
+        if (!erase) for (let t = a; t <= b; t += grid) pts.push({ t, v: b === a ? q.v : Math.round((p0.v + ((q.v - p0.v) * (t - p0.t)) / (q.t - p0.t)) * 100) / 100 });
+      }, true);
+      prev = q;
+      hint(erase ? 'Pitch bend: puntos borrados' : `Pitch bend: ${q.v >= 0 ? '+' : ''}${(q.v * bendRange).toFixed(2)} semitonos`);
+    };
+    checkpoint(erase ? 'Borrar pitch bend' : 'Pitch bend');
+    apply(e);
+    startDrag(e, (_a, _b, ev) => apply(ev));
+  };
+
   const onVelDown = (e: React.PointerEvent) => {
     if (!ch) return;
     const r = velRef.current!.getBoundingClientRect();
@@ -421,12 +465,35 @@ export function PianoRoll() {
             <div className="playhead" ref={phRef} />
           </div>
         </div>
-        <div style={{ background: '#2a3035', borderTop: '1px solid #14181a', fontSize: 9, color: '#8d989f', padding: 4 }}>VELOCITY</div>
-        <div className="vel-lane" ref={velRef} onPointerDown={onVelDown} onMouseEnter={() => hint('Carril de velocidad: arrastra sobre las barras para cambiar la intensidad de las notas')}>
-          <div style={{ position: 'relative', width: W, height: '100%' }}>
-            {notes.map((n) => <div key={n.id} className={`vel-bar ${selNotes.includes(n.id) ? 'sel' : ''}`} style={{ left: n.start * ppt, height: n.vel * (VEL_H - 6), background: selNotes.includes(n.id) ? undefined : ch?.color }} />)}
-          </div>
+        <div style={{ background: '#2a3035', borderTop: '1px solid #14181a', fontSize: 9, color: '#8d989f', padding: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <select className="sel" data-testid="pr-lane" value={lane} onChange={(e) => setLane(e.target.value as 'vel' | 'bend')} style={{ fontSize: 9, width: '100%' }}
+            title="Carril inferior: velocity de las notas o pitch bend de este patrón">
+            <option value="vel">VELOCITY</option><option value="bend">PITCH BEND</option>
+          </select>
+          {lane === 'bend' && <>
+            <span title="Rango del pitch bend del canal">±{bendRange} st</span>
+            <button className="tbtn" style={{ fontSize: 9, padding: '0 3px' }} disabled={!bendPts.length} title="Quitar el pitch bend de este patrón (canal actual)"
+              onClick={() => editBend('Quitar pitch bend', (pts) => { pts.length = 0; })}>Quitar</button>
+          </>}
         </div>
+        {lane === 'vel' ? (
+          <div className="vel-lane" ref={velRef} onPointerDown={onVelDown} onMouseEnter={() => hint('Carril de velocidad: arrastra sobre las barras para cambiar la intensidad de las notas')}>
+            <div style={{ position: 'relative', width: W, height: '100%' }}>
+              {notes.map((n) => <div key={n.id} className={`vel-bar ${selNotes.includes(n.id) ? 'sel' : ''}`} style={{ left: n.start * ppt, height: n.vel * (VEL_H - 6), background: selNotes.includes(n.id) ? undefined : ch?.color }} />)}
+            </div>
+          </div>
+        ) : (
+          <div className="vel-lane" ref={velRef} data-testid="bend-lane" onPointerDown={onBendDown} onContextMenu={(e) => e.preventDefault()}
+            onMouseEnter={() => hint('Pitch bend de este patrón: arrastra para dibujar (se ajusta a la rejilla; cerca del centro = 0) · clic derecho: borrar puntos. Solo suena en este patrón')}>
+            <svg width={W} height={VEL_H} style={{ display: 'block' }}>
+              <line x1={0} x2={W} y1={VEL_H / 2} y2={VEL_H / 2} stroke="#3b444b" strokeDasharray="3 3" />
+              <rect x={L * ppt} y={0} width={Math.max(0, W - L * ppt)} height={VEL_H} fill="rgba(0,0,0,.22)" />
+              {bendPts.length > 0 && <polyline fill="none" stroke={ch?.color ?? '#f2994a'} strokeWidth={1.5}
+                points={[0, ...bendPts.map((q) => q.t), L].map((t) => `${t * ppt},${(1 - bendAt(bendPts, t)) * VEL_H / 2}`).join(' ')} />}
+              {bendPts.map((q) => <circle key={q.t} cx={q.t * ppt} cy={(1 - q.v) * VEL_H / 2} r={3} fill={ch?.color ?? '#f2994a'} />)}
+            </svg>
+          </div>
+        )}
       </div>
     </Window>
   );

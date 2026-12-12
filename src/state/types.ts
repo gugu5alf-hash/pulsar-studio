@@ -70,7 +70,11 @@ export interface Pattern {
   length: number; // en steps
   steps: Record<Id, Step[]>; // por canal
   notes: Record<Id, Note[]>; // por canal (piano roll)
+  /** Pitch bend del patrón por canal (carril del Piano Roll): puntos {t: tick, v: -1..1}, lineal entre puntos.
+   *  Solo suena mientras se reproduce este patrón; al terminar, el canal vuelve a su bend propio. */
+  bend?: Record<Id, BendPoint[]>;
 }
+export interface BendPoint { t: number; v: number }
 
 export type ClipKind = 'pattern' | 'audio' | 'automation';
 

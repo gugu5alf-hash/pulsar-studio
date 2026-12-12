@@ -5,7 +5,34 @@ import { barLenAt, barStartTick, snapToMeter } from './tempo';
 
 export type SeqEvent =
   | { type: 'note'; tick: number; channelId: string; key: number; vel: number; len: number | null; offsetTicks?: number; patId?: string; noteId?: string; local?: number; clipId?: string }
-  | { type: 'audio'; tick: number; sampleId: string; offsetTicks: number; len: number; track: number; clipId: string };
+  | { type: 'audio'; tick: number; sampleId: string; offsetTicks: number; len: number; track: number; clipId: string }
+  | { type: 'bend'; tick: number; channelId: string; v: number };
+
+/** Valor del carril de pitch bend en el tick t (lineal entre puntos; antes del primero y después del último, constante). */
+export function bendAt(pts: { t: number; v: number }[], t: number): number {
+  if (!pts.length) return 0;
+  if (t <= pts[0].t) return pts[0].v;
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i].t) { const a = pts[i - 1], b = pts[i]; return b.t === a.t ? b.v : a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t); }
+  return pts[pts.length - 1].v;
+}
+const BEND_STEP = 2; // ticks entre valores al recorrer una rampa del carril
+
+/** Pitch bend de un patrón en [from,to) de su tiempo propio: el valor al empezar el tramo, los cambios dentro (cada 2
+ *  ticks en las rampas) y, si el tramo llega al final del patrón, la vuelta al bend propio del canal. */
+function patternBendLocal(p: Project, pat: Pattern, from: number, to: number, base: number, L: number, out: SeqEvent[], mutedCh: Set<string>) {
+  if (!pat.bend) return;
+  for (const ch of p.channels) {
+    const pts = pat.bend[ch.id];
+    if (!pts?.length || mutedCh.has(ch.id)) continue;
+    let last = bendAt(pts, from);
+    out.push({ type: 'bend', tick: base + from, channelId: ch.id, v: last });
+    for (let t = Math.ceil((from + 1) / BEND_STEP) * BEND_STEP; t < to; t += BEND_STEP) {
+      const v = bendAt(pts, t);
+      if (Math.abs(v - last) > 5e-4) { out.push({ type: 'bend', tick: base + t, channelId: ch.id, v }); last = v; }
+    }
+    if (to >= L) out.push({ type: 'bend', tick: base + L, channelId: ch.id, v: ch.bend ?? 0 });
+  }
+}
 
 export function patternLength(p: Project, pat: Pattern): number {
   let end = pat.length * STEP_TICKS;
@@ -41,13 +68,17 @@ function patternEventsLocal(p: Project, pat: Pattern, from: number, to: number, 
     if (notes) for (const n of notes) if (n.start >= from && n.start < to) out.push({ type: 'note', tick: base + n.start, channelId: ch.id, key: n.key, vel: n.vel, len: n.len, patId: pat.id, noteId: n.id, local: n.start });
   }
 }
+function patternEventsWithBend(p: Project, pat: Pattern, from: number, to: number, base: number, out: SeqEvent[], mutedCh: Set<string>) {
+  patternBendLocal(p, pat, from, to, base, patternLength(p, pat), out, mutedCh);
+  patternEventsLocal(p, pat, from, to, base, out, mutedCh);
+}
 
 /** Modo patrón: el patrón actual en bucle. */
 export function patternModeEvents(p: Project, patId: string, from: number, to: number, mutedCh: Set<string>): SeqEvent[] {
   const pat = p.patterns.find((x) => x.id === patId);
   const out: SeqEvent[] = [];
   if (!pat) return out;
-  patternEventsLocal(p, pat, from, to, 0, out, mutedCh);
+  patternEventsWithBend(p, pat, from, to, 0, out, mutedCh);
   return out;
 }
 
@@ -69,9 +100,12 @@ export function songEvents(p: Project, from: number, to: number, mutedCh: Set<st
         const loopBase = c.start - c.offset + k * L; // tick absoluto donde empieza esta repetición
         if (loopBase >= b) break;
         const lf = Math.max(0, a - loopBase), lt = Math.min(L, b - loopBase);
-        if (lt > lf) { const n0 = out.length; patternEventsLocal(p, pat, lf, lt, loopBase, out, mutedCh); for (let i = n0; i < out.length; i++) (out[i] as { clipId?: string }).clipId = c.id; }
+        if (lt > lf) { const n0 = out.length; patternEventsWithBend(p, pat, lf, lt, loopBase, out, mutedCh); for (let i = n0; i < out.length; i++) (out[i] as { clipId?: string }).clipId = c.id; }
         k++;
       }
+      // clip que termina a mitad del patrón: el canal vuelve a su bend propio
+      if (pat.bend && cEnd > from && cEnd <= to && (cEnd - c.start + c.offset) % L !== 0)
+        for (const ch of p.channels) if (pat.bend[ch.id]?.length) out.push({ type: 'bend', tick: cEnd, channelId: ch.id, v: ch.bend ?? 0, clipId: c.id } as SeqEvent);
     } else if (c.kind === 'audio' && c.sampleId) {
       if (c.start >= from && c.start < to) out.push({ type: 'audio', tick: c.start, sampleId: c.sampleId, offsetTicks: c.offset, len: c.length, track: c.track, clipId: c.id });
       else if (includeOngoing && c.start < from && cEnd > from) out.push({ type: 'audio', tick: from, sampleId: c.sampleId, offsetTicks: c.offset + (from - c.start), len: cEnd - from, track: c.track, clipId: c.id });
