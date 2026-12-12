@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: instruments
-          key: instruments-v2-${{ hashFiles('tools/buildlib.ts', 'tools/fetch-instrument-sources.sh', 'src/instruments/*.ts') }}
+          key: instruments-v3-${{ hashFiles('tools/buildlib.ts', 'tools/levels.ts', 'tools/fetch-instrument-sources.sh', 'src/instruments/*.ts') }}
       - name: Liberar disco (las fuentes de las muestras ocupan ~12 GB)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |

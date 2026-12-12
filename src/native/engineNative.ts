@@ -79,6 +79,26 @@ export async function openDevice(settings?: AudioDeviceStore['settings']) {
     throw e;
   }
 }
+/**
+ * Arranque: abre el dispositivo con la configuración guardada. Si nunca se eligió un tipo de dispositivo y es Windows,
+ * prueba primero «Windows Audio (Low Latency Mode)» (WASAPI con periodos cortos, sin driver ASIO) con un buffer de
+ * unas 256 muestras (≈5 ms): el modo compartido normal usa periodos de 10 ms o más y se notaba retraso al tocar.
+ * Si no se puede abrir, se usa el tipo por defecto como antes.
+ */
+export const LOW_LATENCY_TYPE = 'Windows Audio (Low Latency Mode)';
+export async function openStartupDevice() {
+  const { settings, types } = useAudioDevice.getState();
+  const ll = types.find((t) => t.name === LOW_LATENCY_TYPE && t.outputs.length);
+  if (settings.type || !ll) return openDevice();
+  try {
+    const cur = await openDevice({ type: LOW_LATENCY_TYPE });
+    const target = (cur.sizes ?? []).filter((b) => b >= 256).sort((a, b) => a - b)[0];
+    if (target && cur.bufferSize !== target) return await openDevice({ type: LOW_LATENCY_TYPE, bufferSize: target }).catch(() => cur);
+    return cur;
+  } catch {
+    return openDevice({ type: types[0]?.name, bufferSize: undefined });
+  }
+}
 export async function closeDevice() { await api()?.invoke('engine.close'); useAudioDevice.setState({ active: false }); }
 export async function showControlPanel() { const r = await api()!.invoke('engine.panel'); useAudioDevice.setState({ current: r }); }
 

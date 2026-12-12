@@ -90,6 +90,21 @@ Comprobado también: el mismo patrón puesto dos veces seguidas en la Playlist s
 
 Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/pr1.mjs` (y pl1, inst2) usa el motor web; `MOTOR=nativo DAW_DIR=$PWD node tests/pr1.mjs` usa la app de escritorio con el motor nativo en el primer dispositivo de audio con salidas.
 
+## Puntos reportados en Windows 11 (2026-12-12, contenedor Linux: Chromium y app de escritorio con JACK dummy)
+
+| Punto | Causa encontrada | Cambio | Prueba | Resultado |
+|---|---|---|---|---|
+| No se sabía cómo borrar un patrón | solo estaba en el menú PATRONES | botón «Borrar» junto a Clonar/Nombre y clic derecho (selector de patrones, lista PATTERNS del Playlist, clip de patrón); pide confirmación si tiene clips; Ctrl+Z lo deshace | fix1 | 7 de 7 |
+| La rueda de pitch bend vuelve a +0.0 st | la rueda en pantalla siempre volvía al centro al soltar (como una rueda real) | botón **Retorno / Fijo** bajo la rueda (se recuerda); doble clic la centra; al cambiar de canal con la rueda fija, el canal anterior vuelve al centro | fix1, kbd1 | 5 de 5 |
+| La X no cierra el programa | con cambios sin guardar la página bloquea el cierre (aviso `beforeunload`) y Electron no muestra nada: la ventana se quedaba abierta sin avisar (reproducido con el código anterior) | diálogo **Guardar / No guardar / Cancelar**; «Guardar» abre «Guardar como» si el proyecto aún no tiene archivo; al salir se espera a que pulsar-host termine (máx. 1,5 s) | close1 (app de escritorio real) | 5 de 5 |
+| Retraso al tocar | muestras con silencio delante: órgano de tubos 25–40 ms, guitarra eléctrica limpia 15 ms, bajos 17–20 ms, cuerdas y flauta hasta 150 ms en algunas notas; en Windows, WASAPI compartido usa periodos de 10 ms o más | cada zona empieza en su primer frame audible (tools/levels.ts); en Windows, la primera vez se usa «Windows Audio (Low Latency Mode)» con ~256 muestras si existe | lvl1 (primer sonido tras la nota) | órgano 37 → 1 ms, guitarra limpia 16 → 3 ms, bajo eléctrico 20 → 2 ms, flauta 21 → 1 ms. **El modo de baja latencia de Windows no se ha probado en un Windows real** |
+| Instrumentos bajos de volumen | la biblioteca se normalizaba por el pico más alto de cada instrumento: diferencias de hasta 23 dB | normalización por sonoridad (ponderación K, C3–C5 a velocity 100) a −20 LUFS, sin pasar de −1 dBFS por nota | lvl1 (render con el motor real) | antes −33,0 … −9,8 LUFS; ahora −21,0 … −19,4 LUFS |
+| Falta un detector de acordes | — | nombre del acorde en vivo (C, Am7, G7/B, Cmaj9…, en español y con sus notas) en la barra superior y en el teclado en pantalla; QWERTY, ratón y MIDI | fix1 (incluye MIDI) | 7 de 7 |
+
+Regresión: kbd1 11/11, pr1, pl1, inst2 (motor web) correctos; plat.mjs (app de escritorio, motor nativo, JACK dummy) RESULTADO OK.
+
+Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/fix1.mjs` y `node tests/lvl1.mjs`; `DAW_DIR=$PWD xvfb-run -a node tests/native/close1.mjs` para la X.
+
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
 1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo

@@ -11,6 +11,7 @@ import { PPQ, STEP_TICKS, barTicks, beatTicks } from '../state/types';
 import { fmtDb } from '../util/misc';
 import { selectPattern } from '../state/actions';
 import { SNAP_OPTIONS } from './snap';
+import { ChordReadout } from './components/ChordReadout';
 import { tickToBBS, timeline, bpmAt } from '../audio/tempo';
 
 function menus(): Record<string, MenuItem[]> {
@@ -264,8 +265,9 @@ export function TopBar() {
       </div>
       <div className="tb-group tb-col">
         <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
-          <span style={{ width: 8, height: 14, borderRadius: 2, background: pat.color }} />
-          <select className="sel" style={{ width: 110 }} value={curPat} title="Patrón actual" onMouseEnter={() => hint('Patrón actual (teclado numérico +/-)')} onChange={(e) => selectPattern(e.target.value)}>
+          <span style={{ width: 8, height: 14, borderRadius: 2, background: pat.color }} onContextMenu={(e) => { e.preventDefault(); showMenu(e, cmd.patternMenu(curPat)); }} />
+          <select className="sel" style={{ width: 110 }} value={curPat} title="Patrón actual (clic derecho: renombrar, clonar, eliminar)" onMouseEnter={() => hint('Patrón actual (teclado numérico +/-) · clic derecho: menú del patrón')} onChange={(e) => selectPattern(e.target.value)}
+            onContextMenu={(e) => { e.preventDefault(); showMenu(e, cmd.patternMenu(curPat)); }}>
             {patterns.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <button className="tbtn" title="Nuevo patrón (F4)" onClick={() => cmd.addPattern()}>{Icon.plus}</button>
@@ -273,6 +275,7 @@ export function TopBar() {
         <div style={{ display: 'flex', gap: 3 }}>
           <button className="tbtn" style={{ fontSize: 9.5 }} title="Clonar patrón" onClick={() => cmd.clonePattern()}>Clonar</button>
           <button className="tbtn" style={{ fontSize: 9.5 }} title="Renombrar patrón (F2)" onClick={() => cmd.renamePattern()}>Nombre</button>
+          <button className="tbtn" style={{ fontSize: 9.5 }} title="Eliminar el patrón actual (y sus clips del Playlist; Ctrl+Z lo deshace)" disabled={patterns.length <= 1} onClick={() => void cmd.deletePattern()}>Borrar</button>
         </div>
       </div>
       <div className="tb-group">
@@ -280,6 +283,7 @@ export function TopBar() {
           onChange={(v) => mutateSilent((d) => { d.masterVol = v; })} size={30} />
         <Scope />
         <MidiLed />
+        <ChordReadout />
       </div>
       <div className="tb-group" style={{ gap: 3 }}>
         <WinBtn id="playlist" icon={Icon.playlist} title="Playlist (F5)" />

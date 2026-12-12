@@ -10,6 +10,7 @@ import { parseSfz } from '../src/instruments/sfz';
 import { parseSf2, type Sf2File } from '../src/instruments/sf2';
 import type { InstrumentDef, InstZone, LibraryEntry } from '../src/instruments/types';
 import { parseKey } from '../src/instruments/types';
+import { levelInstrument } from './levels';
 
 const SRC = path.resolve(process.argv[2] ?? '/home/user/libsrc');
 const OUT = path.resolve(process.argv[3] ?? '/home/user/pulsar-lib');
@@ -255,7 +256,7 @@ async function build(r: Recipe): Promise<LibraryEntry> {
     void ch;
     outZones.push(nz);
   }
-  // normalización: el pico de la capa más fuerte a -3 dBFS
+  // normalización previa por pico (la capa más fuerte a -3 dBFS); el nivel final lo fija levelInstrument
   let maxPk = 0;
   const pk = new Map<string, number>();
   for (const z of outZones) { if (!pk.has(z.sample)) pk.set(z.sample, peakOf(path.join(dir, z.sample))); maxPk = Math.max(maxPk, pk.get(z.sample)! * (z.gain ?? 1)); }
@@ -263,6 +264,7 @@ async function build(r: Recipe): Promise<LibraryEntry> {
   for (const z of outZones) z.gain = +((z.gain ?? 1) * norm).toFixed(5);
   const L = LIC[r.lic];
   const def: InstrumentDef = { format: 'pulsar-instrument', version: 1, id: r.id, name: r.name, category: r.category, author: L.author, license: L.license, source: L.source, notes: r.notes, vel2gain: r.vel2gain ?? 0.7, zones: outZones };
+  await levelInstrument(dir, def); // volumen por sonoridad y sin silencio inicial (levels.ts)
   await writeFile(path.join(dir, 'instrument.json'), JSON.stringify(def));
   await writeFile(path.join(dir, 'LICENSE.txt'), `${r.name}\n\nLicencia: ${L.license}\nAutor: ${L.author}\nOrigen: ${L.source}\n\n${L.text}\n\nProcesado para Pulsar Studio: selección de capas/muestras, recorte de colas con fundido, FLAC 16 bits.\n`);
   const bytes = Number(execFileSync('du', ['-sb', dir]).toString().split('\t')[0]);

@@ -87,8 +87,14 @@ export function livePitchBend(norm: number) {
   if (!ch) return;
   engine.ensure();
   const g = engine.graph;
-  if (g) g.pitchBend(ch, norm, engine.backend === 'native' ? 0 : engine.now());
+  if (!g) return;
+  const t = engine.backend === 'native' ? 0 : engine.now();
+  // si los teclados cambiaron de canal con la rueda movida (modo fijo), el canal anterior vuelve al centro
+  if (bentChannel && bentChannel !== ch && getState().project.channels.some((c) => c.id === bentChannel)) g.pitchBend(bentChannel, 0, t);
+  g.pitchBend(ch, norm, t);
+  bentChannel = norm ? ch : null;
 }
+let bentChannel: string | null = null;
 
 export function setLiveOctave(o: number) { useLive.setState({ octave: Math.max(0, Math.min(9, Math.round(o))) }); }
 export function setLiveVelocity(v: number) { useLive.setState({ velocity: Math.max(0.01, Math.min(1, v)) }); }

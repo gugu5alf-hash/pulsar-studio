@@ -72,6 +72,14 @@ ipcMain.handle('lib:remove', async (_e, id) => {
   const p = safeJoin(libDirs().user, String(id)); if (!p || p === libDirs().user) throw new Error('ruta no válida');
   await fs.promises.rm(p, { recursive: true, force: true }); return true;
 });
+// «Guardar» al cerrar un proyecto que aún no tiene archivo: diálogo nativo «Guardar como»
+ipcMain.handle('app:saveFile', async (e, name, data) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), String(name || 'proyecto.json')), filters: [{ name: 'Proyecto Pulsar', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return null;
+  await fs.promises.writeFile(r.filePath, String(data));
+  return r.filePath;
+});
 ipcMain.handle('lib:path', (_e, u) => libResolve(u)); // ruta de disco de un recurso (para el motor nativo)
 
 function createWindow() {
@@ -130,6 +138,20 @@ function createWindow() {
     ipcMain.on('native:closePort', onClosePort);
     win.on('closed', () => { ipcMain.off('native:openPort', onOpenPort); ipcMain.off('native:closePort', onClosePort); host && host.off('event', onEvent); host && host.off('render', onRender); host && host.off('sample', onSample); host && host.off('audio', onAudio); host && host.off('exit', onExit); });
   }
+  // Cerrar con la X: la página bloquea la descarga (beforeunload) si hay cambios sin guardar. Electron no muestra
+  // ningún aviso en ese caso y la ventana simplemente no se cerraba: aquí se pregunta qué hacer.
+  win.webContents.on('will-prevent-unload', (e) => {
+    const r = dialog.showMessageBoxSync(win, {
+      type: 'question', title: 'Pulsar Studio', noLink: true, defaultId: 0, cancelId: 2,
+      buttons: ['Guardar', 'No guardar', 'Cancelar'],
+      message: 'El proyecto tiene cambios sin guardar.', detail: '¿Quieres guardarlos antes de cerrar?',
+    });
+    if (r === 1) e.preventDefault(); // cerrar sin guardar (ignora el bloqueo de la página)
+    else if (r === 0) win.webContents.send('app:saveAndClose'); // la página guarda y, si se guardó, pide cerrar
+  });
+  const onCloseNow = (e) => { if (e.sender === win.webContents && !win.isDestroyed()) win.destroy(); };
+  ipcMain.on('app:closeNow', onCloseNow);
+  win.on('closed', () => ipcMain.off('app:closeNow', onCloseNow));
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   return win;
 }
@@ -139,4 +161,13 @@ app.whenReady().then(async () => {
     if (!p || !fs.existsSync(p)) return new Response('no encontrado', { status: 404 }); return net.fetch(pathToFileURL(p).toString()); });
   await startHost(); createWindow();
 });
-app.on('window-all-closed', () => { if (host) host.stop(); app.quit(); });
+app.on('window-all-closed', () => app.quit());
+// antes de salir se espera a que pulsar-host termine (cierra el dispositivo de audio y los plugins); si no termina
+// en 1,5 s se mata, para que ni el cierre se cuelgue ni quede un proceso huérfano
+let hostStopped = false;
+app.on('will-quit', (e) => {
+  if (hostStopped || !host) return;
+  e.preventDefault();
+  hostStopped = true;
+  host.stop().finally(() => app.quit());
+});
