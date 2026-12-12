@@ -1,0 +1,52 @@
+# Junta los instaladores de una o varias ejecuciones de "escritorio" en una versión (Release) de este repositorio,
+# para descargarlos desde la página Releases. Por defecto es una versión preliminar ("pre-release").
+name: publicar
+on:
+  workflow_dispatch:
+    inputs:
+      ejecuciones:
+        description: 'Números de ejecución de "escritorio" (run id), separados por comas'
+        required: true
+      etiqueta:
+        description: 'Etiqueta de la versión'
+        default: 'v0.1.0-prueba'
+      titulo:
+        description: 'Título'
+        default: 'Pulsar Studio 0.1.0 (prueba, sin firmar)'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar instaladores e informes
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p sal
+          for id in $(echo "${{ inputs.ejecuciones }}" | tr ',' ' '); do
+            for n in $(gh api repos/${{ github.repository }}/actions/runs/$id/artifacts --jq '.artifacts[].name' | grep '^pulsar-studio-'); do
+              gh run download $id -R ${{ github.repository }} -n $n -D "art/$n"
+              (cd "art/$n" && [ -d informes ] && zip -qr "../../sal/informes-${n#pulsar-studio-}.zip" informes) || true
+              find "art/$n/release" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} sal/ \;
+            done
+          done
+          git archive --format=zip --prefix=pulsar-studio/ -o sal/pulsar-studio-codigo-fuente.zip HEAD
+          # el texto completo de la AGPLv3 también va dentro del zip del código
+          mkdir -p tmp/pulsar-studio/LICENSES && curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o tmp/pulsar-studio/LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt
+          (cd tmp && zip -q ../sal/pulsar-studio-codigo-fuente.zip pulsar-studio/LICENSES/AGPL-3.0.txt)
+          (cd sal && sha256sum * > SHA256SUMS.txt)
+          ls -la sal
+      - name: Crear o actualizar la versión
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          T="${{ inputs.etiqueta }}"
+          cat > notas.md <<'EOF'
+          Instaladores generados y probados en las máquinas de GitHub Actions. **Van sin firmar**: Windows
+          (SmartScreen) y macOS (Gatekeeper) muestran un aviso la primera vez; ver DISTRIBUCION.md.
+          Qué se probó en cada sistema y qué falta (hardware real): PRUEBAS.md y COMPATIBILIDAD.md.
+          Licencia: AGPL-3.0-or-later; el código fuente completo va adjunto.
+          EOF
+          gh release delete "$T" -R ${{ github.repository }} --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$T" -R ${{ github.repository }} --prerelease --target ${{ github.sha }} --title "${{ inputs.titulo }}" --notes-file notas.md sal/*

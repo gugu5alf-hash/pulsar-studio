@@ -31,7 +31,15 @@ el instalador, lo instala y vuelve a probar la app instalada. Los informes de ca
 
 ## Resultado por sistema
 
-RESULTADOS_POR_SISTEMA
+Resumen (detalle en `COMPATIBILIDAD.md`):
+
+| Sistema | Compila | Pruebas automáticas | Audio con dispositivo virtual | MIDI con puerto virtual | Instalador instalado y probado | Hardware real |
+|---|---|---|---|---|---|---|
+| Windows x64 | sí | sí (motor, VST3, 28 instrumentos, integración) | WASAPI compartido, exclusivo y baja latencia, DirectSound, ASIO (FlexASIO); grabación WASAPI | **no** (sin puertos en la máquina) | sí: EXE, menú Inicio, app instalada, desinstalación | **no** |
+| macOS Apple Silicon | sí | sí (+ AudioUnit con `auval`) | CoreAudio; grabación | sí, CoreMIDI | sí: DMG → Aplicaciones | **no** |
+| macOS Intel | sí | sí (+ AudioUnit con `auval`) | CoreAudio; grabación | sí, CoreMIDI | sí: DMG → Aplicaciones | **no** |
+| Linux x64 | sí | sí | JACK; grabación | **no** | sí: .deb (AppImage en la etapa 3) | **no** |
+| Web | sí | sí (15 pruebas, etapa 3) | — | — | — | **no** |
 
 ## Pruebas que se ejecutan en cada sistema
 
