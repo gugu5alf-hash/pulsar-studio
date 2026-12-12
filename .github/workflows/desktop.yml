@@ -253,6 +253,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           EXTRA=""
+          # los secretos que no existen llegan como cadena vacía, y electron-builder la toma por una ruta
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do [ -z "${!v}" ] && unset $v; done
           if [ -z "$CSC_LINK" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             echo "::warning::Sin certificado de firma: el instalador de ${{ matrix.name }} va SIN FIRMAR (aviso de SmartScreen / Gatekeeper)"
