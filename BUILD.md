@@ -47,6 +47,9 @@ cmake --build native/build
 tools/fetch-instrument-sources.sh ../libsrc
 npx rolldown tools/buildlib.ts -o ../buildlib.mjs -p node
 node ../buildlib.mjs ../libsrc instruments
+# (buildlib ya nivela cada instrumento con tools/levels.ts: misma sonoridad y sin silencio inicial. Para nivelar
+#  una biblioteca construida antes, sin volver a descargar nada: solo reescribe los instrument.json)
+npx rolldown tools/relevel.ts -o ../relevel.mjs -p node && node ../relevel.mjs instruments
 
 # texto completo de la licencia (obligatorio en lo que se distribuya)
 curl -fsSL -o LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt

@@ -10,6 +10,7 @@ import { engine } from '../../audio/engine';
 import { useTicker } from '../ticker';
 import { ClipCanvas } from './ClipCanvas';
 import { showMenu, askText, type MenuItem } from '../dialog';
+import { cmd } from '../commands';
 import { getDrag, endDrag } from '../dnd';
 import { importAudioFiles } from '../../project/io';
 import { sampleTicksAt, placeAudioClip } from '../playlistOps';
@@ -294,6 +295,7 @@ export function Playlist() {
     if (c.kind === 'pattern') items.push({ separator: true },
       { label: 'Abrir patrón en Channel Rack', action: () => { selectPattern(c.patternId!); openWindow('channelRack'); } },
       { label: 'Renombrar patrón…', action: async () => { const pat = p.patterns.find((x) => x.id === c.patternId)!; const n = await askText('Renombrar patrón', pat.name); if (n) mutate('Renombrar patrón', (d) => { d.patterns.find((x) => x.id === c.patternId)!.name = n; }); } },
+      { label: 'Eliminar patrón (y todos sus clips)…', disabled: p.patterns.length <= 1, action: () => void cmd.deletePattern(c.patternId!) },
       { label: 'Hacer único (copia independiente)', action: () => {
         const src = p.patterns.find((x) => x.id === c.patternId)!; const nid = uid('pat');
         mutate('Hacer único', (d) => { const cp = structuredClone(src); cp.id = nid; cp.name = src.name + ' (único)'; d.patterns.push(cp); d.clips.find((k) => k.id === c.id)!.patternId = nid; });
@@ -452,7 +454,8 @@ export function Playlist() {
             <div key={pt.id} className={`pitem ${source?.kind === 'pattern' && source.id === pt.id ? 'sel' : ''}`}
               onClick={() => { setState({ clipSource: { kind: 'pattern', id: pt.id } }); selectPattern(pt.id); }}
               onDoubleClick={() => { addPatternToPlaylist(pt.id, snapFloor(engine.getPosition(), bar), 0); }}
-              onMouseEnter={() => hint(`${pt.name} · clic: elegir para colocar con el lápiz · doble clic: añadir en el cabezal`)}>
+              onContextMenu={(e) => { e.preventDefault(); showMenu(e, cmd.patternMenu(pt.id)); }}
+              onMouseEnter={() => hint(`${pt.name} · clic: elegir para colocar con el lápiz · doble clic: añadir en el cabezal · clic der.: renombrar, clonar, eliminar`)}>
               <span className="sw" style={{ background: pt.color }} />{pt.name}
             </div>
           ))}

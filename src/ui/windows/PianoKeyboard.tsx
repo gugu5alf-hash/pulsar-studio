@@ -9,6 +9,7 @@ import { Window } from '../components/Window';
 import { Icon } from '../components/Icons';
 import { useLive, liveNoteOn, liveNoteOff, setLiveSustain, livePitchBend, setLiveOctave, setLiveVelocity, liveTarget, liveAllOff } from '../../audio/live';
 import { QWERTY_CODES } from '../keys';
+import { ChordReadout } from '../components/ChordReadout';
 import { NOTE_NAMES, isBlackKey } from '../../util/misc';
 
 const SIZES: Record<string, (oct: number) => [number, number]> = {
@@ -31,6 +32,10 @@ export function PianoKeyboard() {
   const [names, setNames] = useState<'c' | 'all' | 'none'>(() => (localStorage.getItem('pulsar.kbd.names') as any) ?? 'c');
   const [showPc, setShowPc] = useState(() => localStorage.getItem('pulsar.kbd.pc') !== '0');
   const [posVel, setPosVel] = useState(() => localStorage.getItem('pulsar.kbd.posvel') !== '0');
+  // rueda de pitch bend: con retorno (como una rueda real, vuelve al centro al soltar) o fija (se queda donde se suelta)
+  const [bendHold, setBendHold] = useState(() => localStorage.getItem('pulsar.kbd.bendhold') === '1');
+  useEffect(() => { localStorage.setItem('pulsar.kbd.bendhold', bendHold ? '1' : '0'); }, [bendHold]);
+  const bendHoldRef = useRef(bendHold); bendHoldRef.current = bendHold;
   const [latched, setLatched] = useState<Set<number>>(new Set());
   useEffect(() => { localStorage.setItem('pulsar.kbd.size', size); localStorage.setItem('pulsar.kbd.names', names); localStorage.setItem('pulsar.kbd.pc', showPc ? '1' : '0'); localStorage.setItem('pulsar.kbd.posvel', posVel ? '1' : '0'); }, [size, names, showPc, posVel]);
   const [lo, hi] = SIZES[size](live.octave);
@@ -89,14 +94,14 @@ export function PianoKeyboard() {
     if (names === 'c' && k % 12 !== 0) return '';
     return NOTE_NAMES[k % 12] + Math.floor(k / 12);
   };
-  // rueda de pitch bend: vuelve al centro al soltar
+  // rueda de pitch bend: vuelve al centro al soltar, salvo en modo «Fijo» (doble clic: al centro)
   const wheel = useRef<HTMLDivElement>(null);
   const wheelDown = (e: React.PointerEvent) => {
     e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const set = (y: number) => { const r = wheel.current!.getBoundingClientRect(); livePitchBend(1 - 2 * ((y - r.top) / r.height)); };
     set(e.clientY);
     const mv = (ev: PointerEvent) => set(ev.clientY);
-    const end = () => { livePitchBend(0); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); };
+    const end = () => { if (!bendHoldRef.current) livePitchBend(0); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end);
   };
   const range = ch?.bendRange ?? 2;
@@ -107,7 +112,7 @@ export function PianoKeyboard() {
       <div className="toolbar" style={{ flexWrap: 'wrap', gap: 6 }}>
         <span className="lbl">Canal</span>
         <select className="sel" value={target ?? ''} title="Instrumento que tocan el teclado en pantalla, el teclado del PC y el MIDI"
-          onChange={(e) => { liveAllOff(); setState({ pianoChannel: e.target.value, selectedChannel: e.target.value }); }}>
+          onChange={(e) => { liveAllOff(); if (useLive.getState().bend) livePitchBend(0); setState({ pianoChannel: e.target.value, selectedChannel: e.target.value }); }}>
           {p.channels.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'multi' ? ` (${c.instrumentName ?? 'instrumento'})` : c.kind === 'plugin' ? ' (plugin)' : c.kind === 'synth' ? ' (Tri-Synth)' : ' (sampler)'}</option>)}
         </select>
         <span className="lbl">Octava</span>
@@ -121,6 +126,7 @@ export function PianoKeyboard() {
         <button className={`tbtn ${live.sustain ? 'on' : ''}`} onPointerDown={(e) => { e.preventDefault(); setLiveSustain(!live.sustain); }} title="Pedal de sustain (también CC64 del MIDI)">Sustain</button>
         <button className={`tbtn ${typing ? 'on' : ''}`} onClick={() => setState({ typingKeyboard: !typing })} title="Teclado del PC como piano (Z S X D C… / Q 2 W 3 E…)">PC</button>
         {latched.size > 0 && <button className="tbtn" onClick={releaseLatched} title="Soltar las notas mantenidas con Mayús+clic">Soltar {latched.size}</button>}
+        <ChordReadout big />
         <span style={{ flex: 1 }} />
         <span className="lbl">Nombres</span>
         <select className="sel" value={names} onChange={(e) => setNames(e.target.value as any)}><option value="c">solo C</option><option value="all">todas</option><option value="none">ninguno</option></select>
@@ -130,11 +136,15 @@ export function PianoKeyboard() {
       </div>
       <div style={{ display: 'flex', flex: 1, minHeight: 0, gap: 6, padding: 6 }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, width: 46 }}>
-          <div ref={wheel} data-testid="bend-wheel" onPointerDown={wheelDown} title="Rueda de pitch bend (vuelve al centro al soltar)"
+          <div ref={wheel} data-testid="bend-wheel" onPointerDown={wheelDown} onDoubleClick={() => livePitchBend(0)}
+            title={bendHold ? 'Rueda de pitch bend fija: se queda donde la sueltas (doble clic: al centro)' : 'Rueda de pitch bend: vuelve al centro al soltar, como una rueda real (doble clic: al centro)'}
             style={{ flex: 1, width: 22, borderRadius: 6, background: 'linear-gradient(#2b3237,#14181b)', border: '1px solid #0b0d0f', position: 'relative', cursor: 'ns-resize' }}>
             <div style={{ position: 'absolute', left: 2, right: 2, height: 10, borderRadius: 3, background: '#f2994a', top: `calc(${(1 - live.bend) * 50}% - 5px)` }} />
           </div>
           <span className="lbl" style={{ fontSize: 10 }}>{live.bend >= 0 ? '+' : ''}{(live.bend * range).toFixed(1)} st</span>
+          <button className={`tbtn ${bendHold ? 'on' : ''}`} data-testid="bend-hold" style={{ fontSize: 9, padding: '0 3px', width: 46 }}
+            title={bendHold ? 'Fijo: la rueda se queda donde la sueltas. Clic para que vuelva sola al centro' : 'Retorno: la rueda vuelve sola al centro. Clic para que se quede donde la sueltas'}
+            onClick={() => { const on = !bendHold; setBendHold(on); if (!on) livePitchBend(0); hint(on ? 'Pitch bend fijo: se queda donde lo sueltas (doble clic en la rueda: al centro)' : 'Pitch bend con retorno: vuelve al centro al soltar'); }}>{bendHold ? 'Fijo' : 'Retorno'}</button>
           <select className="sel" value={range} disabled={!ch || ch.kind === 'plugin'} title={ch?.kind === 'plugin' ? 'Los plugins usan su propio rango de pitch bend' : 'Rango del pitch bend del canal (semitonos)'}
             onChange={(e) => { const v = +e.target.value; if (ch) mutate('Rango de pitch bend', (d) => { const c = d.channels.find((x) => x.id === ch.id); if (c) c.bendRange = v; }); hint(`Rango de pitch bend: ±${v} semitonos`); }}
             style={{ width: 46 }}>

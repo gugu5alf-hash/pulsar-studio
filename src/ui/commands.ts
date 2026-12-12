@@ -2,8 +2,8 @@
 import { engine } from '../audio/engine';
 import { getState, openWindow, redo, setState, undo, mutate, toast, hint, defaultWindows } from '../state/store';
 import { newProjectAction, openProjectDialog, saveProject, importAudioFiles, pickFile, saveToLibrary } from '../project/io';
-import { askConfirm, askText } from './dialog';
-import { addChannel, addMixerTrack, addPattern, clonePattern, deletePattern, renamePattern, toggleMode } from '../state/actions';
+import { askConfirm, askText, type MenuItem } from './dialog';
+import { addChannel, addMixerTrack, addPattern, clonePattern, deletePattern as deletePatternNow, renamePattern, selectPattern, toggleMode } from '../state/actions';
 
 export const cmd = {
   async newProject() {
@@ -48,7 +48,31 @@ export const cmd = {
   toggleMode,
   addSampler: () => addChannel('sampler'),
   addSynth: () => addChannel('synth'),
-  addPattern, clonePattern, deletePattern, renamePattern,
+  addPattern, clonePattern, renamePattern,
+  /** Elimina un patrón (por defecto el actual). Si tiene clips en el Playlist, pide confirmación (se puede deshacer). */
+  async deletePattern(id = getState().project.currentPattern) {
+    const p = getState().project;
+    const pat = p.patterns.find((x) => x.id === id); if (!pat) return;
+    if (p.patterns.length <= 1) { toast('El proyecto necesita al menos un patrón'); return; }
+    const n = p.clips.filter((c) => c.patternId === id).length;
+    if (n && !(await askConfirm('Eliminar patrón', `«${pat.name}» tiene ${n} clip${n > 1 ? 's' : ''} en el Playlist que también se borrarán. ¿Eliminarlo? (Ctrl+Z lo deshace)`))) return;
+    deletePatternNow(id);
+    hint(`Patrón «${pat.name}» eliminado · Ctrl+Z para deshacer`);
+  },
+  /** Menú contextual de un patrón (selector de patrones, lista PATTERNS del Playlist). */
+  patternMenu(id: string): MenuItem[] {
+    const p = getState().project;
+    const pat = p.patterns.find((x) => x.id === id); if (!pat) return [];
+    return [
+      { label: pat.name, disabled: true, color: pat.color }, { separator: true },
+      { label: 'Abrir en Channel Rack', action: () => { selectPattern(id); openWindow('channelRack', true); } },
+      { label: 'Renombrar…', shortcut: 'F2', action: () => renamePattern(id) },
+      { label: 'Clonar', shortcut: 'Shift+Ctrl+C', action: () => clonePattern(id) },
+      { label: 'Nuevo patrón', shortcut: 'F4', action: () => addPattern() },
+      { separator: true },
+      { label: 'Eliminar patrón', disabled: p.patterns.length <= 1, action: () => cmd.deletePattern(id) },
+    ];
+  },
   addMixerTrack,
   win: (id: string) => openWindow(id, true),
   resetLayout() { setState({ windows: { ...getState().windows, ...defaultWindows() } }); },

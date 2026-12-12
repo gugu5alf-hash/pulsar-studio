@@ -50,7 +50,16 @@ class NativeHost extends EventEmitter {
     return this.ready;
   }
 
-  stop() { if (this.proc) { try { this.proc.stdin.end(); } catch { /* */ } const p = this.proc; setTimeout(() => { try { p.kill(); } catch { /* */ } }, 1500); } }
+  /** Cierra el host: fin de stdin (sale solo); si no ha salido en `ms`, se mata. Resuelve cuando ha terminado. */
+  stop(ms = 1500) {
+    const p = this.proc;
+    if (!p || p.exitCode !== null || p.signalCode !== null) return Promise.resolve();
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { try { p.kill(); } catch { /* */ } setTimeout(resolve, 200); }, ms);
+      p.once('exit', () => { clearTimeout(t); resolve(); });
+      try { p.stdin.end(); } catch { /* */ }
+    });
+  }
 
   onData(d) {
     this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;

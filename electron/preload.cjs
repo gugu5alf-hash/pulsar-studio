@@ -25,6 +25,13 @@ contextBridge.exposeInMainWorld('pulsarLib', {
   path: (url) => ipcRenderer.invoke('lib:path', url),
 });
 
+// cierre de la ventana con cambios sin guardar (ver will-prevent-unload en main.cjs)
+contextBridge.exposeInMainWorld('pulsarApp', {
+  onSaveAndClose: (cb) => { ipcRenderer.on('app:saveAndClose', () => cb()); },
+  closeNow: () => ipcRenderer.send('app:closeNow'),
+  saveFile: (name, data) => ipcRenderer.invoke('app:saveFile', name, data),
+});
+
 // canal de audio (MessagePort) hacia el host: se entrega a la página con window.postMessage
 ipcRenderer.on('native:port', (e) => { window.postMessage('pulsar-native-port', '*', e.ports); });
 ipcRenderer.on('native:directPort', (e, inst) => { window.postMessage({ type: 'pulsar-native-direct', inst }, '*', e.ports); });

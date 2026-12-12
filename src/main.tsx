@@ -15,7 +15,7 @@ import * as tempo from './audio/tempo';
 import { prepareStretches } from './audio/stretch';
 import { initNative, syncLiveInstances, useNative, scanPlugins, captureStates, openEditor, closeEditor } from './native/native';
 import * as nativeEngine from './native/engineNative';
-import { addNativeInstrument, insertNativeEffect, createAutomation, addChannel, setFxSlot } from './state/actions';
+import { addNativeInstrument, insertNativeEffect, createAutomation, addChannel, setFxSlot, addPattern } from './state/actions';
 import { serialize, deserialize, addUserSampleRaw } from './project/io';
 import { encodeWav } from './audio/render';
 import { demoProject } from './state/demo';
@@ -27,7 +27,7 @@ async function startNativeEngine() {
   if (pref === 'web' || !nativeEngine.nativeEngineSupported()) return;
   try {
     await nativeEngine.listDevices();
-    await nativeEngine.openDevice();
+    await nativeEngine.openStartupDevice();
     engine.setBackend('native');
   } catch (e: any) {
     store.toast(`No se pudo abrir el dispositivo de audio con el motor nativo: ${e?.message ?? e}. Se usa Web Audio.`);
@@ -69,7 +69,7 @@ async function boot() {
   const unlock = () => { const c = engine.ensure(); (window as any).__pulsarCtx = c; window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);
-  (window as any).__pulsar = { engine, store, demoProject, renderProject, renderMulti, peakOf, injectMidi, midi: { initMidi, useMidi, enableAllInputs }, tempo, io: { serialize, deserialize, addUserSampleRaw }, encodeWav, native: { useNative, scanPlugins, captureStates, openEditor, closeEditor }, nativeEngine, recorder: { recorder, useRec }, instruments: instLib, instrumentsUi: { importSfzFlow, importSf2Flow }, live, actions: { addNativeInstrument, insertNativeEffect, createAutomation, addChannel, setFxSlot } }; // utilidades de depuración / pruebas
+  (window as any).__pulsar = { engine, store, demoProject, renderProject, renderMulti, peakOf, injectMidi, midi: { initMidi, useMidi, enableAllInputs }, tempo, io: { serialize, deserialize, addUserSampleRaw }, encodeWav, native: { useNative, scanPlugins, captureStates, openEditor, closeEditor }, nativeEngine, recorder: { recorder, useRec }, instruments: instLib, instrumentsUi: { importSfzFlow, importSf2Flow }, live, actions: { addNativeInstrument, insertNativeEffect, createAutomation, addChannel, setFxSlot, addPattern } }; // utilidades de depuración / pruebas
   // time-stretch: calcula en segundo plano los buffers de los clips estirados (al abrir o editar)
   let lastClips: unknown = null, lastTempo: unknown = null, lastBpm = 0, stTimer = 0;
   store.useStore.subscribe((s) => {

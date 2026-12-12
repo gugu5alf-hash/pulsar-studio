@@ -227,6 +227,25 @@ export function startAutosave() {
       e.preventDefault();
     }
   });
+  // escritorio: al cerrar con la X y elegir «Guardar», se guarda y la ventana se cierra si el guardado terminó
+  // (sin un clic del usuario la página no puede abrir el selector de archivos: si el proyecto aún no tiene archivo,
+  // el diálogo «Guardar como» lo abre el proceso principal)
+  const app = (window as any).pulsarApp as { onSaveAndClose(cb: () => void): void; closeNow(): void; saveFile(name: string, data: string): Promise<string | null> } | undefined;
+  app?.onSaveAndClose(async () => {
+    try {
+      if (fileHandle) await saveProject(false);
+      else {
+        await captureStates();
+        const p = getState().project;
+        const name = (p.name || 'proyecto').replace(/[\\/:*?"<>|]/g, '_') + FILE_EXT;
+        const saved = await app.saveFile(name, serialize(p));
+        if (!saved) return; // cancelado: la ventana sigue abierta
+        await saveToLibrary(p).catch(() => {});
+        setState({ dirty: false, filePath: saved.split(/[\\/]/).pop() ?? name });
+      }
+    } catch (e: any) { toast(`No se pudo guardar: ${e?.message ?? e}`); return; }
+    if (!getState().dirty) app.closeNow();
+  });
 }
 
 export async function restoreAutosave(): Promise<boolean> {
