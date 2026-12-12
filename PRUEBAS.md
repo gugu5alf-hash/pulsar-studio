@@ -1,39 +1,50 @@
-# Matriz de validación de Pulsar Studio (etapa 3)
+# Matriz de validación de Pulsar Studio (etapa 4)
 
-Cómo leer la tabla:
+## Cómo leer las tablas
 
-* **Implementado**: el código existe.
-* **Compilado**: se ha compilado para ese sistema.
-* **Probado**: se ha ejecutado con una prueba automática que comprueba el resultado.
-* **Hardware real**: se ha verificado con una tarjeta de sonido, un controlador MIDI o un plugin comercial reales.
+Cada función se clasifica en cuatro niveles, de menos a más:
 
-Todo se ha hecho en un contenedor Linux x86-64 sin tarjeta de sonido. Los sustitutos usados fueron:
+1. **Compilado**: el código se compiló para ese sistema.
+2. **Prueba automática**: una prueba ejecutó la app y comprobó el resultado (sonido, frecuencia, archivos), sin
+   dispositivos de audio.
+3. **Dispositivo virtual**: la prueba pasó el audio o el MIDI por el controlador real del sistema (WASAPI,
+   CoreAudio, CoreMIDI…) usando una tarjeta o un puerto **virtual**: VB-CABLE en Windows, Background Music en
+   macOS, JACK "dummy" en Linux, FlexASIO para ASIO, python-rtmidi para MIDI.
+4. **Hardware real**: verificado con una interfaz de audio, un teclado MIDI o un plugin comercial reales.
 
-* audio: un servidor **JACK "dummy"** (`jackd -d dummy`), que se comporta como una tarjeta pero no tiene salida física;
-* MIDI: mensajes **inyectados** por el mismo camino que el MIDI de hardware.
+**Nada de esta etapa llega al nivel 4.** No he tenido acceso a interfaces de audio, controladores MIDI físicos,
+plugins comerciales ni a un PC con Windows 11 de escritorio.
 
-**No he tenido máquina Windows ni macOS.** Para esos sistemas hay un flujo de GitHub Actions (`.github/workflows/desktop.yml`) que compila, prueba y empaqueta. Todavía no se ha ejecutado porque el repositorio no está conectado a GitHub.
+## Dónde se ha probado
 
-## Por plataforma
+Todo lo de Windows y macOS se ejecutó en las máquinas de GitHub Actions (`.github/workflows/desktop.yml`,
+repositorio privado `gugu5alf-hash/pulsar-studio`). Cada sistema es un trabajo aparte que compila, prueba, crea
+el instalador, lo instala y vuelve a probar la app instalada. Los informes de cada ejecución van en el artefacto
+`pulsar-studio-<sistema>` (carpeta `informes/`).
 
-| Plataforma | Implementado | Compilado | Probado | Hardware real |
-|---|---|---|---|---|
-| Web (Chrome/Edge) | sí | sí | sí: 15 pruebas Playwright (ver abajo) | no (sin altavoces ni MIDI físico) |
-| Linux x64: app Electron + motor nativo | sí | sí | sí: pruebas e7–e15 y proto (JACK dummy) | **no** |
-| Linux: AppImage y .deb | sí | sí: generados aquí | sí: el .deb instalado y el AppImage arrancan, cargan motor y biblioteca, suenan por JACK y exportan igual que la web (e15) | **no** |
-| Linux: ALSA | sí (JUCE) | sí | solo detección del tipo de dispositivo (no hay /dev/snd en el contenedor) | **no** |
-| Linux: JACK | sí | sí | sí (servidor dummy, búfer de 64 y 256) | **no** |
-| Linux: PipeWire | a través de su capa JACK (`pipewire-jack`), recomendada por el .deb | — | **no** | **no** |
-| Windows 11: WASAPI exclusivo/compartido, DirectSound | sí (JUCE; el selector de tipo los muestra) | **no** (pendiente de CI) | **no** | **no** |
-| Windows 11: ASIO | sí, si se compila con el SDK de ASIO (`-DPULSAR_ASIO_SDK`, variable `ASIO_SDK_URL` en CI) | **no** | **no** | **no** |
-| Windows: instalador NSIS y versión portable | configurado (electron-builder) | **no** | **no** | **no** |
-| macOS (ARM64 + x64, Universal): CoreAudio, CoreMIDI | sí (JUCE); no se usa ASIO en macOS | **no** (pendiente de CI) | **no** | **no** |
-| macOS: AudioUnit | sí (`JUCE_PLUGINHOST_AU=1`) | **no** | **no** | **no** |
-| macOS: .dmg, firma y notarización | configurado; necesita certificado Developer ID y cuenta de Apple | **no** | **no** | **no** |
+| Sistema | Máquina | Notas |
+|---|---|---|
+| Windows x64 | `windows-2025`: Windows Server 2025, el mismo núcleo que Windows 11 24H2 (la app lo identifica como "Windows 11") | **no es Windows 11 de escritorio**; MSVC 14.52 (Visual Studio 2026) |
+| macOS Apple Silicon | `macos-15`: macOS 15.8, arm64 | |
+| macOS Intel | `macos-15-intel`: macOS 15, x86-64 | |
+| Linux x64 | `ubuntu-24.04` y el contenedor de desarrollo | |
 
-**No declaro compatible ninguna plataforma que no se haya ejecutado.** Hoy solo se ha ejecutado Linux, y siempre sin hardware real.
+## Resultado por sistema
 
-## Por función (Linux, motor nativo, sin hardware real)
+RESULTADOS_POR_SISTEMA
+
+## Pruebas que se ejecutan en cada sistema
+
+| Prueba | Qué comprueba |
+|---|---|
+| `tests/native/proto.cjs` | el motor nativo sin Electron: arranque, tipos de dispositivo, escaneo de plugins, audio por el protocolo, parámetros, estado, editor |
+| `tests/native/plat.mjs` (app de desarrollo y app **instalada**) | motor nativo; cada tipo de dispositivo de audio se abre y una nota en vivo llega a la salida (avanza el reloj del dispositivo y hay señal); grabación de la propia salida por un bucle; MIDI desde un puerto virtual del sistema; plugins de prueba VST3 (y AU en macOS): tono de 440 Hz, automatización de un parámetro (+6 dB medidos), guardar y reabrir con el estado (correlación 1), exportar WAV y abrir/cerrar el editor gráfico; instrumento de la biblioteca: motor nativo = web |
+| `tests/native/e11.mjs` | los 28 instrumentos: export del motor nativo = export web (correlación ≥ 0,99999) |
+| `tests/native/e13.mjs` | instrumentos con Piano Roll, mixer, automatización y pitch bend; aviso de instrumento que falta |
+| `auval` (macOS) | validación oficial de Apple de los dos plugins AudioUnit de prueba |
+| Instalación | Windows: instalador EXE en modo silencioso, acceso del menú Inicio, motor y biblioteca dentro, desinstalación. macOS: montar el DMG y copiar la app a /Applications. Linux: instalar el .deb con apt |
+
+## Por función (etapa 3, contenedor Linux con JACK dummy)
 
 | Función | Prueba | Resultado |
 |---|---|---|
@@ -57,14 +68,22 @@ Todo se ha hecho en un contenedor Linux x86-64 sin tarjeta de sonido. Los sustit
 
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
-1. **Windows 11 con una interfaz real**: ASIO (con el driver del fabricante), WASAPI exclusivo y compartido, cambio de búfer y frecuencia, latencia real con un teclado MIDI, y el instalador y la versión portable.
-2. **macOS (Apple Silicon e Intel)**: CoreAudio, CoreMIDI, AudioUnit, el .dmg Universal, y la firma y notarización (necesitan cuenta de desarrollador de Apple).
-3. **Linux con tarjeta real**: ALSA directo, JACK real y PipeWire.
-4. **Plugins comerciales de terceros** (VST3/AU): solo se han probado los dos plugins de prueba propios.
-5. **Proyectos entre sistemas** con plugins: el aviso de plugin o instrumento ausente funciona (e13), pero no se ha probado con plugins de verdad en dos sistemas. Un plugin binario de un sistema no funciona en otro: hay que instalar su versión para cada sistema.
+1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo
+   con la tarjeta, latencia real con un teclado MIDI, y el aviso de SmartScreen al instalar.
+2. **MIDI físico en Windows**: la máquina de GitHub no tiene puertos MIDI y Windows no trae puertos virtuales, así
+   que en Windows solo se comprobó que el sistema MIDI arranca (lista de entradas vacía). El código de MIDI es el
+   mismo de Chromium que sí se probó con un puerto virtual en macOS.
+3. **macOS con una interfaz real** y en un Mac sin las herramientas de desarrollo; Gatekeeper con una app
+   descargada de internet (ver DISTRIBUCION.md).
+4. **Linux con tarjeta real**: ALSA directo (la máquina de GitHub no tiene /dev/snd), JACK real y PipeWire.
+5. **Plugins comerciales de terceros** (VST3/AU): solo se probaron los dos plugins de prueba del repositorio.
+6. **Proyectos entre sistemas con plugins reales**: el aviso de plugins que faltan se probó en Linux con un plugin
+   de Windows simulado.
 
 ## Cómo repetir las pruebas
 
-* **Web**: `npm run build`, servir `dist/` en el puerto 8765 (con `instruments/` enlazado dentro) y ejecutar `node tests/<prueba>.mjs`.
+* **GitHub**: Actions → escritorio → Run workflow (se pueden elegir los sistemas).
+* **Web**: `npm run build`, servir `dist/` en el puerto 8765 (con `instruments/` enlazado dentro) y ejecutar
+  `node tests/<prueba>.mjs`.
 * **Escritorio (Linux)**: `jackd -d dummy -r 48000 -p 256 &` y luego `xvfb-run -a node tests/native/<prueba>.mjs`.
-* **Sin tarjeta de sonido (CI)**: `CI_NO_DEVICE=1` hace que e11 y e13 prueben solo los renders.
+* **Sin tarjeta de sonido**: `CI_NO_DEVICE=1` hace que e11 y e13 prueben solo los renders.

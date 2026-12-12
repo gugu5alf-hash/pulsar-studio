@@ -299,8 +299,9 @@ jobs:
         run: |
           DMG=$(ls release/*.dmg | head -1); echo "Montando $DMG"
           MP=$(hdiutil attach -nobrowse "$DMG" | tail -1 | awk -F'\t' '{print $NF}')
-          cp -R "$MP/Pulsar Studio.app" /Applications/; hdiutil detach "$MP"
-          APP="/Applications/Pulsar Studio.app"; EXE="$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS" | head -1)"
+          ls "$MP"; NAME=$(ls "$MP" | grep '\.app$' | head -1)
+          cp -R "$MP/$NAME" /Applications/; hdiutil detach "$MP"
+          APP="/Applications/$NAME"; EXE="$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS" | head -1)"
           { echo "app: $EXE"; file "$EXE"; lipo -info "$APP/Contents/Resources/native/pulsar-host.app/Contents/MacOS/pulsar-host";
             codesign -dv "$APP" 2>&1 | head -5; spctl -a -vv "$APP" 2>&1 || echo "Gatekeeper: rechazada (sin firma Developer ID / notarización)"; } | tee "$INFORMES/instalacion.txt"
           node tests/native/plat.mjs "$EXE" 2>&1 | tee "$INFORMES/app-instalada.txt"; exit ${PIPESTATUS[0]}
