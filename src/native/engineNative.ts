@@ -249,7 +249,8 @@ export class NativeGraph implements GraphLike {
     if (ch.kind === 'sampler') ensureSample(ch.sampleId);
     const cutoff = this.chanCutoff.get(ch.id);
     this.push({ k: 'note', t: time, ch: ch.id, key, vel, dur: dur ?? -1, vid, ...(cutoff != null ? { cutoff } : {}) });
-    const voice: VoiceLike = { channelId: ch.id, key, end: time + (dur ?? 30), stop: (t: number) => { if (t >= voice.end) return; voice.end = t; this.push({ k: 'off', t, vid }); } };
+    // t <= 0 es "ya": el final se cuenta desde el reloj actual (si no, tras 30 s de motor la nota ya no se podría soltar)
+    const voice: VoiceLike = { channelId: ch.id, key, end: (time > 0 ? time : this.currentTime) + (dur ?? 30), stop: (t: number) => { if (t >= voice.end) return; voice.end = t; this.push({ k: 'off', t, vid }); } };
     return voice;
   }
 
@@ -259,7 +260,7 @@ export class NativeGraph implements GraphLike {
     const vid = this.vid++;
     this.push({ k: 'sample', t: time, sid: sampleId, off: offsetSec, dur: durSec ?? -1, mixer: track, gain, rate, vid });
     const natural = (s.buffer.duration - offsetSec) / rate;
-    const voice: VoiceLike = { channelId: 'audio', key: 0, end: time + (durSec == null ? natural : Math.min(natural, durSec)), stop: (t: number) => { if (t >= voice.end) return; voice.end = t; this.push({ k: 'off', t, vid }); } };
+    const voice: VoiceLike = { channelId: 'audio', key: 0, end: (time > 0 ? time : this.currentTime) + (durSec == null ? natural : Math.min(natural, durSec)), stop: (t: number) => { if (t >= voice.end) return; voice.end = t; this.push({ k: 'off', t, vid }); } };
     return voice;
   }
 

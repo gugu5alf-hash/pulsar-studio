@@ -4,7 +4,7 @@ import { STEP_TICKS, barTicks, type Pattern, type Project } from '../state/types
 import { barLenAt, barStartTick, snapToMeter } from './tempo';
 
 export type SeqEvent =
-  | { type: 'note'; tick: number; channelId: string; key: number; vel: number; len: number | null; offsetTicks?: number }
+  | { type: 'note'; tick: number; channelId: string; key: number; vel: number; len: number | null; offsetTicks?: number; patId?: string; noteId?: string; local?: number; clipId?: string }
   | { type: 'audio'; tick: number; sampleId: string; offsetTicks: number; len: number; track: number; clipId: string };
 
 export function patternLength(p: Project, pat: Pattern): number {
@@ -34,11 +34,11 @@ function patternEventsLocal(p: Project, pat: Pattern, from: number, to: number, 
         const s = steps[i];
         if (!s.on) continue;
         const t = i * STEP_TICKS + swingOffset(i, p.swing);
-        if (t >= from && t < to) out.push({ type: 'note', tick: base + t, channelId: ch.id, key: ch.sampler.root, vel: s.vel, len: ch.kind === 'synth' || ch.kind === 'multi' ? STEP_TICKS : null });
+        if (t >= from && t < to) out.push({ type: 'note', tick: base + t, channelId: ch.id, key: ch.sampler.root, vel: s.vel, len: ch.kind === 'synth' || ch.kind === 'multi' ? STEP_TICKS : null, patId: pat.id, noteId: 'step:' + i, local: t });
       }
     }
     const notes = pat.notes[ch.id];
-    if (notes) for (const n of notes) if (n.start >= from && n.start < to) out.push({ type: 'note', tick: base + n.start, channelId: ch.id, key: n.key, vel: n.vel, len: n.len });
+    if (notes) for (const n of notes) if (n.start >= from && n.start < to) out.push({ type: 'note', tick: base + n.start, channelId: ch.id, key: n.key, vel: n.vel, len: n.len, patId: pat.id, noteId: n.id, local: n.start });
   }
 }
 
@@ -69,7 +69,7 @@ export function songEvents(p: Project, from: number, to: number, mutedCh: Set<st
         const loopBase = c.start - c.offset + k * L; // tick absoluto donde empieza esta repetición
         if (loopBase >= b) break;
         const lf = Math.max(0, a - loopBase), lt = Math.min(L, b - loopBase);
-        if (lt > lf) patternEventsLocal(p, pat, lf, lt, loopBase, out, mutedCh);
+        if (lt > lf) { const n0 = out.length; patternEventsLocal(p, pat, lf, lt, loopBase, out, mutedCh); for (let i = n0; i < out.length; i++) (out[i] as { clipId?: string }).clipId = c.id; }
         k++;
       }
     } else if (c.kind === 'audio' && c.sampleId) {

@@ -72,7 +72,7 @@ export class Engine {
         useStore.subscribe((s, prev) => {
           if (s.project === prev.project || pending) return;
           pending = true;
-          queueMicrotask(() => { pending = false; this.graph?.sync(getState().project); });
+          queueMicrotask(() => { pending = false; const q = getState().project; this.graph?.sync(q); this.checkScheduled(q); });
         });
       }
       this.ctxListeners.forEach((f) => f(ctx));
@@ -132,6 +132,7 @@ export class Engine {
   play(fromTick?: number) {
     const ctx = this.ensure();
     if (this.playing) this.graph!.stopAll();
+    this.scheduled = [];
     this.computeRange();
     let t = fromTick ?? this.startTick;
     if (t < this.rangeStart || t >= this.rangeEnd) t = this.rangeStart;
@@ -164,9 +165,49 @@ export class Engine {
     setState({ playState: 'stopped' });
   }
 
+  /** Notas ya programadas o sonando (planificador): se cortan si su nota se borra, se mueve o se acorta. */
+  scheduled: { chId: string; patId?: string; noteId?: string; clipId?: string; clipStart?: number; clipOffset?: number; tick: number; key: number; local?: number; len: number | null; when: number; dur: number | null; voice: { end: number; stop(t: number): void } }[] = [];
+
+  /** Compara las notas programadas con el proyecto editado y corta las que ya no existen tal cual. */
+  checkScheduled(p: Project) {
+    if (!this.scheduled.length) return;
+    const now = this.now();
+    // con el motor nativo el corte se aplica en el próximo bloque: un instante en el pasado equivale a "ya"
+    const cut = (t: number) => Math.max(t, now);
+    this.scheduled = this.scheduled.filter((s) => s.voice.end > now);
+    for (const s of this.scheduled) {
+      const ch = p.channels.find((c) => c.id === s.chId);
+      const pat = s.patId ? p.patterns.find((x) => x.id === s.patId) : undefined;
+      if (!ch || !pat) { s.voice.stop(cut(s.when)); continue; }
+      if (s.clipId) {
+        // modo canción: el clip que la contiene se borró, se movió, se recortó o se silenció
+        const c = p.clips.find((x) => x.id === s.clipId);
+        if (!c || c.muted || p.tracks[c.track]?.mute || c.patternId !== s.patId || c.start !== s.clipStart || c.offset !== s.clipOffset || s.tick >= c.start + c.length) { s.voice.stop(cut(s.when)); continue; }
+      }
+      if (s.noteId?.startsWith('step:')) {
+        const i = +s.noteId.slice(5);
+        const st = pat.steps[s.chId]?.[i];
+        const gone = !st || !st.on || i >= pat.length || ch.sampler.root !== s.key;
+        // un golpe del step sequencer que ya suena (sampler) sigue hasta su final natural; uno que aún no empezó, no suena
+        if (gone && (s.len != null || s.when > now)) s.voice.stop(cut(s.when));
+        continue;
+      }
+      const n = pat.notes[s.chId]?.find((x) => x.id === s.noteId);
+      if (!n || n.key !== s.key || n.start !== s.local) { s.voice.stop(cut(s.when)); continue; }
+      if (s.len != null && s.dur != null && n.len < s.len) {
+        // acortada: termina en el nuevo final (mismo tempo dentro de la nota)
+        const end = s.when + s.dur * (n.len / s.len);
+        s.voice.stop(cut(end));
+        s.len = n.len; s.dur = end - s.when;
+      }
+    }
+    this.scheduled = this.scheduled.filter((s) => s.voice.end > now);
+  }
+
   private halt() {
     this.timer.stop();
     this.playing = false;
+    this.scheduled = [];
     if (this.graph) {
       this.graph.stopAll();
       this.graph.automated.clear();
@@ -211,6 +252,12 @@ export class Engine {
     return interp(this.anchors, a, now);
   }
 
+  private track: NonNullable<ChunkCtx['onNote']> = (ev, voice, when, dur) => {
+    if (!voice || !ev.noteId) return;
+    const clip = ev.clipId ? getState().project.clips.find((x) => x.id === ev.clipId) : undefined;
+    this.scheduled.push({ chId: ev.channelId, patId: ev.patId, noteId: ev.noteId, clipId: ev.clipId, clipStart: clip?.start, clipOffset: clip?.offset, tick: ev.tick, key: ev.key, local: ev.local, len: ev.len, when, dur, voice });
+  };
+
   private schedule() {
     if (!this.playing || !this.graph) return;
     const st = getState();
@@ -220,12 +267,13 @@ export class Engine {
     this.computeRange();
     if (this.schedTick >= this.rangeEnd || this.schedTick < this.rangeStart) { this.schedTick = this.rangeStart; }
     const tl = timeline(p, st.mode);
+    if (this.scheduled.length > 512) { const now = this.now(); this.scheduled = this.scheduled.filter((x) => x.voice.end > now); }
     let guard = 0;
     while (this.schedTime < horizon && guard++ < 64) {
       const from = this.schedTick;
       const to = Math.min(from + CHUNK - (from % CHUNK), this.rangeEnd);
       if (st.mode === 'song') { const bpm = tl.bpm(from); this.graph.tempoOverride = bpm; this.graph.setTempo(bpm); }
-      const c: ChunkCtx = { graph: this.graph, p, mode: st.mode, tl, from, to, time: this.schedTime, includeOngoing: this.firstChunk, smoothAutomation: true };
+      const c: ChunkCtx = { graph: this.graph, p, mode: st.mode, tl, from, to, time: this.schedTime, includeOngoing: this.firstChunk, smoothAutomation: true, onNote: this.track };
       fireChunk(c);
       this.firstChunk = false;
       if (st.metronome) this.metronome(p, c, st.prefs.metronomeVol);

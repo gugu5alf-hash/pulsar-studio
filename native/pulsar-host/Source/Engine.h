@@ -873,7 +873,7 @@ struct MultiVoice : Voice
     // Mismo comportamiento que la voz multisample de la versión web (graph.ts): AudioBufferSourceNode con bucle,
     // GainNode con la envolvente AHDSR y, si la zona lo pide, BiquadFilterNode paso bajo.
     const Zone* z = nullptr; InstrumentRef keep; double rate = 1, pos = 0, gain = 1, panL = 1, panR = 1;
-    Param env { 0 }, fenv { 0 }; int64 stopAt = INT64_MAX; bool released = false; Biquad filt; double baseCut = 0, fDepth = 0;
+    Param env { 0 }, fenv { 0 }; int64 stopAt = INT64_MAX; int64 releasedAt = INT64_MAX; Biquad filt; double baseCut = 0, fDepth = 0;
     void begin (int64 t, double sr, int64 offT, double vel, int key)
     {
         // AHDSR con las mismas primitivas que un AudioParam
@@ -900,8 +900,9 @@ struct MultiVoice : Voice
     }
     void noteOff (int64 t, double sr)
     {
-        if (released || z->oneShot) return;
-        released = true;
+        // una nota programada ya trae su final; si después se borra, se acorta o se suelta antes, se vuelve a soltar
+        if (z->oneShot || t >= releasedAt) return;
+        releasedAt = t;
         const double r = jmax (0.005, z->r);
         env.cancelHold (t); env.targetAt (t, 0, r / 4 * sr);
         if (fDepth != 0) { fenv.cancelHold (t); fenv.targetAt (t, 0, jmax (0.005, z->fegR) / 4 * sr); }
@@ -934,7 +935,7 @@ struct MultiVoice : Voice
     }
     void stop (int64 t, double sr) override { if (z && z->oneShot) choke (t, sr); else noteOff (t, sr); }
     /** Corte rápido (grupos off_by / exclusiveClass). */
-    void choke (int64 t, double sr) { released = true; env.cancelHold (t); env.targetAt (t, 0, 0.01 * sr); stopAt = jmin (stopAt, t + (int64) (0.08 * sr)); end = t; }
+    void choke (int64 t, double sr) { releasedAt = jmin (releasedAt, t); env.cancelHold (t); env.targetAt (t, 0, 0.01 * sr); stopAt = jmin (stopAt, t + (int64) (0.08 * sr)); end = t; }
 };
 
 struct ClickVoice : Voice

@@ -20,6 +20,8 @@ export interface ChunkCtx {
   time: number; // instante de audio que corresponde a `from`
   includeOngoing: boolean;
   smoothAutomation: boolean; // en vivo: rampas entre bloques; offline también
+  /** En vivo: recibe cada voz de nota programada, para poder cortarla si la nota se edita o se borra antes de terminar. */
+  onNote?: (ev: Extract<SeqEvent, { type: 'note' }>, voice: ReturnType<GraphLike['noteOn']>, when: number, durSec: number | null) => void;
 }
 
 export function chunkEvents(c: ChunkCtx): SeqEvent[] {
@@ -38,7 +40,9 @@ export function fireChunk(c: ChunkCtx) {
     if (ev.type === 'note') {
       const ch = p.channels.find((x) => x.id === ev.channelId);
       if (!ch || ch.mute) continue;
-      graph.noteOn(ch, ev.key, ev.vel, when, ev.len == null ? null : tl.sec(ev.tick + ev.len) - tl.sec(ev.tick));
+      const dur = ev.len == null ? null : tl.sec(ev.tick + ev.len) - tl.sec(ev.tick);
+      const v = graph.noteOn(ch, ev.key, ev.vel, when, dur);
+      c.onNote?.(ev, v, when, dur);
     } else {
       const clip = p.clips.find((x) => x.id === ev.clipId);
       if (!clip) continue;

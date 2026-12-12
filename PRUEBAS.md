@@ -74,6 +74,22 @@ Resumen (detalle en `COMPATIBILIDAD.md`):
 | App empaquetada sin carpeta de desarrollo | e15 | el motor y la biblioteca se cargan desde `resources/`; suena; nativo = web |
 | Regresión de la versión web | t1–t8, r1, pb1, dl, m1 | ver el informe de la entrega |
 
+## Corrección de notas colgadas (2026-12-12, contenedor Linux: Chromium y app de escritorio con JACK dummy)
+
+Fallos que se reprodujeron con estas pruebas antes de corregirlos, y que ahora pasan en los dos motores (web y nativo):
+
+| Fallo | Prueba | Antes | Ahora |
+|---|---|---|---|
+| Piano Roll: una nota borrada, acortada o movida mientras suena seguía sonando hasta su final original | pr1 | sonaba (web y nativo) | se corta al momento (con el release natural del instrumento) |
+| Piano Roll: tras muchas ediciones seguidas y borrar todo, quedaban notas sonando | pr1 | sonaba | silencio; una nota nueva suena |
+| Instrumentos multisample: al soltar una tecla o la previsualización la nota seguía hasta 30 s | pr1, inst2 | colgada (web y nativo) | se suelta al soltar la tecla |
+| App de escritorio: después de 30 s con el motor en marcha, ninguna nota del teclado (QWERTY, en pantalla, MIDI) ni del Piano Roll se podía soltar; se acumulaban y se mezclaban con el instrumento siguiente ("suena como otro") | inst2 | cuerdas sonando al tocar el piano | cada canal calla al soltar |
+| Playlist: borrar, mover o silenciar un clip mientras suena no cortaba sus notas | pl1 | sonaba (web y nativo) | se cortan |
+
+Comprobado también: el mismo patrón puesto dos veces seguidas en la Playlist suena en los dos clips, y al borrar todos los clips y volver a reproducir no suena nada (pl1, sintetizador, cuerdas y piano eléctrico). En **modo patrón** (PAT) el transporte toca el patrón seleccionado aunque no esté en la Playlist, igual que antes; la Playlist solo suena en **modo canción** (SONG).
+
+Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/pr1.mjs` (y pl1, inst2) usa el motor web; `MOTOR=nativo DAW_DIR=$PWD node tests/pr1.mjs` usa la app de escritorio con el motor nativo en el primer dispositivo de audio con salidas.
+
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
 1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo

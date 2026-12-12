@@ -444,16 +444,18 @@ export class AudioGraph implements GraphLike {
       }
       out.connect(strip.input);
       src.start(time, (z.offset ?? 0) / fsr);
-      let released = false;
+      // instante en que se suelta la nota (Infinity: aún sostenida). Una nota programada ya trae su final; si después
+      // se borra, se acorta o se suelta antes (previsualización), se vuelve a soltar en el instante anterior.
+      let releasedAt = Infinity;
       const part = {
         oneShot: !!z.oneShot,
         end: z.oneShot || !src.loop ? time + (buf.duration - (z.offset ?? 0) / fsr) / src.playbackRate.value : Infinity,
         release: (t: number) => {
-          if (released || z.oneShot) return; released = true;
+          if (z.oneShot || t >= releasedAt) return; releasedAt = t;
           try { env.gain.cancelAndHoldAtTime(t); env.gain.setTargetAtTime(0, t, r / 4); if (fdet) { fdet.cancelAndHoldAtTime(t); fdet.setTargetAtTime(0, t, Math.max(0.005, z.fegR ?? 0.25) / 4); } src.stop(t + r * 1.6); } catch { /* ya parada */ }
           part.end = Math.min(part.end, t + r * 1.6);
         },
-        kill: (t: number) => { released = true; try { env.gain.cancelAndHoldAtTime(t); env.gain.setTargetAtTime(0, t, 0.01); src.stop(t + 0.08); } catch { /* */ } part.end = Math.min(part.end, t + 0.08); },
+        kill: (t: number) => { releasedAt = Math.min(releasedAt, t); try { env.gain.cancelAndHoldAtTime(t); env.gain.setTargetAtTime(0, t, 0.01); src.stop(t + 0.08); } catch { /* */ } part.end = Math.min(part.end, t + 0.08); },
       };
       src.onended = () => { try { strip.bend.disconnect(src.detune); out.disconnect(); } catch { /* */ } };
       if (dur != null) part.release(time + Math.max(dur, 0.005));
