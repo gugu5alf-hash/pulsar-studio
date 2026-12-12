@@ -27,9 +27,11 @@ jobs:
           mkdir -p sal
           for id in $(echo "${{ inputs.ejecuciones }}" | tr ',' ' '); do
             for n in $(gh api repos/${{ github.repository }}/actions/runs/$id/artifacts --jq '.artifacts[].name' | grep '^pulsar-studio-'); do
-              gh run download $id -R ${{ github.repository }} -n $n -D "art/$n"
-              (cd "art/$n" && [ -d informes ] && zip -qr "../../sal/informes-${n#pulsar-studio-}.zip" informes) || true
-              find "art/$n/release" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} sal/ \;
+              # solo los artefactos que traen instaladores (una ejecución fallida puede traer solo informes)
+              gh run download $id -R ${{ github.repository }} -n $n -D "art/$id/$n"
+              [ -d "art/$id/$n/release" ] || { echo "sin instaladores: $id $n"; continue; }
+              (cd "art/$id/$n" && [ -d informes ] && zip -qr "../../../sal/informes-${n#pulsar-studio-}.zip" informes) || true
+              find "art/$id/$n/release" -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} sal/ \;
             done
           done
           git archive --format=zip --prefix=pulsar-studio/ -o sal/pulsar-studio-codigo-fuente.zip HEAD
