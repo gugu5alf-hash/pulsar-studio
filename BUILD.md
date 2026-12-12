@@ -14,16 +14,16 @@ La versión web es la misma interfaz con el motor Web Audio. No hace falta compi
 | | Windows 11 | macOS 11+ | Linux (Ubuntu 22.04+/Debian 12+) |
 |---|---|---|---|
 | Node.js | 22 | 22 | 22 |
-| Compilador C++17 | Visual Studio 2022 (C++) | Xcode 15+ | GCC 11+ o Clang 14+ |
+| Compilador C++17 | Visual Studio 2022 o 2026 (C++; probado con MSVC 14.52 en CI) | Xcode 15+ | GCC 11+ o Clang 14+ |
 | CMake 3.22+ y Ninja | sí | sí (`brew install cmake ninja`) | sí |
 | JUCE 8.0.9 | `native/JUCE` | `native/JUCE` | `native/JUCE` |
-| Audio | WASAPI y DirectSound incluidos; ASIO con el SDK de Steinberg (GPLv3) | CoreAudio | ALSA (`libasound2-dev`); JACK opcional (`libjack-jackd2-dev`) |
+| Audio | WASAPI y DirectSound incluidos; ASIO con el SDK de Steinberg (GPLv3), parcheando JUCE 8.0.9 (abajo) | CoreAudio | ALSA (`libasound2-dev`); JACK opcional (`libjack-jackd2-dev`) |
 | ffmpeg | solo para regenerar la biblioteca | igual | igual |
 
 Requisitos para **usar** la app:
 
 * **Windows 10/11 x64**: para ASIO, el driver ASIO de la interfaz.
-* **macOS 11 o posterior**: Apple Silicon o Intel (Universal).
+* **macOS 11 o posterior**: un DMG para Apple Silicon (arm64) y otro para Intel (x64).
 * **Linux x64**: con ALSA. JACK o PipeWire (`pipewire-jack`) son opcionales.
 * **Espacio**: unos 700 MB instalada, con la biblioteca de instrumentos.
 
@@ -35,8 +35,10 @@ git clone --depth 1 --branch 8.0.9 https://github.com/juce-framework/JUCE.git na
 
 # motor nativo (+ 2 plugins VST3 de prueba)
 cmake -S native -B native/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_DIR=$PWD/native/JUCE
-#   macOS Universal: añadir -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-#   Windows con ASIO: añadir -DPULSAR_ASIO_SDK=C:/ruta/asiosdk
+#   macOS: compilar en cada arquitectura (o -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" para Universal)
+#   Windows con ASIO: añadir -DPULSAR_ASIO_SDK=C:/ruta/asiosdk y, con el SDK 2.3.5 o posterior
+#   (el que Steinberg publica bajo GPLv3), antes: python tools/ci/patch-juce-asio.py native/JUCE
+#   (JUCE 8.0.9 usa `long` donde el SDK nuevo usa ASIOInt32; JUCE 9 ya trae el mismo cambio)
 cmake --build native/build
 # copiar el binario a native/bin:
 #   Linux: pulsar-host · Windows: pulsar-host.exe · macOS: pulsar-host.app (la carpeta entera)
@@ -52,7 +54,7 @@ curl -fsSL -o LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt
 # instaladores (cada uno en su sistema)
 npm run dist:linux   # release/PulsarStudio-<versión>-x86_64.AppImage y pulsar-studio_<versión>_amd64.deb
 npm run dist:win     # release/PulsarStudio-Setup-<versión>.exe (NSIS) y PulsarStudio-Portable-<versión>.exe
-npm run dist:mac     # release/PulsarStudio-<versión>-universal.dmg
+npm run dist:mac -- --arm64   # release/PulsarStudio-<versión>-arm64.dmg (y .zip); --x64 para Intel
 ```
 
 Desarrollo sin empaquetar: `npm run desktop`.
@@ -62,14 +64,24 @@ Desarrollo sin empaquetar: `npm run desktop`.
 
 ## GitHub Actions
 
-`.github/workflows/desktop.yml` hace todo lo anterior en Linux, Windows y macOS:
+`.github/workflows/desktop.yml` hace todo lo anterior, con un trabajo por sistema: `windows-x64`
+(windows-2025), `macos-arm64` (macos-15), `macos-x64` (macos-15-intel) y `linux-x64` (ubuntu-24.04).
 
-* compila, ejecuta las pruebas sin tarjeta de sonido y sube los instaladores como artefactos;
-* se lanza a mano (Actions → escritorio → Run workflow) o al crear una etiqueta `v*`.
+* Construye la biblioteca de instrumentos una vez (se guarda en caché).
+* Compila el motor y los plugins de prueba (VST3; también AU en macOS, validados con `auval`).
+* Instala una tarjeta de sonido virtual (VB-CABLE en Windows, Background Music en macOS, JACK dummy en
+  Linux), FlexASIO en Windows y un puerto MIDI virtual en macOS, para probar audio, grabación y MIDI reales.
+* Ejecuta las pruebas, genera los instaladores, los instala, abre la app instalada y la vuelve a probar.
+* Sube cada sistema como un artefacto aparte (`pulsar-studio-<sistema>`), con los instaladores y la
+  carpeta `informes/`.
+* Se lanza a mano (Actions → escritorio → Run workflow, eligiendo los sistemas) o al crear una etiqueta `v*`.
+
+Minutos: en un repositorio privado, macOS gasta 10 minutos de la cuota por minuto real y Windows 2. Una
+ejecución completa son unos 30–40 minutos de máquina por sistema. En un repositorio público no hay límite.
 
 Opcional, en *Settings → Secrets and variables → Actions*:
 
-* `ASIO_SDK_URL` (variable): enlace al zip del SDK de ASIO. Sin ella, Windows se compila sin ASIO (con WASAPI y DirectSound).
+* `ASIO_SDK_URL` (variable): otro enlace al zip del SDK de ASIO. Sin ella se usa https://www.steinberg.net/asiosdk; si la descarga falla, Windows se compila sin ASIO (con WASAPI y DirectSound) y el registro lo avisa.
 * `CSC_LINK` y `CSC_KEY_PASSWORD` (secretos): certificado de firma de código. En Windows es un .pfx; en macOS, el "Developer ID Application" exportado como .p12.
 * `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` y `APPLE_TEAM_ID` (secretos): notarización en macOS.
 

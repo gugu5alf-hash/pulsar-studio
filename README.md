@@ -4,7 +4,21 @@ DAW de escritorio basada en patrones, inspirada en el flujo de trabajo de FL Stu
 (Channel Rack → Piano Roll → Playlist → Mixer). Todo el código, los gráficos, los
 sonidos y los nombres son originales: los samples de batería se sintetizan al arrancar.
 
-## Cómo ejecutarla
+## Instalar (escritorio)
+
+Los instaladores los genera GitHub Actions (Actions → escritorio → artefacto de cada sistema). Van **sin
+firmar**: Windows y macOS muestran un aviso de seguridad la primera vez (ver `DISTRIBUCION.md`).
+
+| Sistema | Archivo | Cómo |
+|---|---|---|
+| Windows 10/11 x64 | `PulsarStudio-Setup-<versión>.exe` | doble clic; si SmartScreen avisa: "Más información" → "Ejecutar de todas formas". Queda en el menú Inicio. También hay una versión portable `PulsarStudio-Portable-<versión>.exe` |
+| macOS Apple Silicon | `PulsarStudio-<versión>-arm64.dmg` | arrastrar a Aplicaciones; la primera vez, clic derecho → Abrir |
+| macOS Intel | `PulsarStudio-<versión>-x64.dmg` | igual |
+| Linux x64 | `pulsar-studio_<versión>_amd64.deb` o `PulsarStudio-<versión>-x86_64.AppImage` | `sudo apt install ./pulsar-studio_*.deb`, o dar permiso de ejecución al AppImage |
+
+Qué se ha probado en cada sistema y con qué: `PRUEBAS.md` y `COMPATIBILIDAD.md`.
+
+## Cómo ejecutarla (desarrollo)
 
 | Forma | Comando |
 |---|---|
@@ -23,7 +37,8 @@ VST3/AU, y la app lo dice en vez de fingirlo. Los proyectos que usan plugins se 
 ### Compilar el host de plugins (`pulsar-host`)
 
 Necesita CMake 3.22+, un compilador C++17 y [JUCE 8](https://github.com/juce-framework/JUCE)
-(probado con 8.0.9). En Linux además los paquetes de desarrollo de ALSA, X11, Freetype y WebKitGTK/GTK3
+(probado con 8.0.9; para ASIO con el SDK 2.3.5 o posterior hay que aplicar `tools/ci/patch-juce-asio.py`,
+ver `BUILD.md`). En Linux además los paquetes de desarrollo de ALSA, X11, Freetype y WebKitGTK/GTK3
 que pide JUCE.
 
 ```
@@ -137,17 +152,17 @@ al host por stdin/stdout (binario) y la respuesta se reproduce unos bloques desp
 
 ### Qué está verificado y qué no
 
-* Verificado en Linux con plugins VST3 reales compilados con JUCE (los de prueba): escaneo, instrumento
-  y efecto en vivo y al exportar (alineados a la muestra, también con buses y stems), editor,
-  parámetros, automatización, estado tras guardar y reabrir.
-* **No verificado**: AudioUnit (requiere compilar en macOS), compilaciones de Windows y macOS, y
-  plugins comerciales de terceros. El código es el mismo de JUCE para todos, pero no lo he probado.
+* Con los plugins de prueba del repositorio (VST3 en Windows, macOS y Linux; AudioUnit en macOS, validados
+  con `auval`): escaneo, instrumento y efecto, sonido correcto, automatización, estado tras guardar y
+  reabrir, exportación y editor gráfico. Probado en las máquinas de GitHub Actions y en Linux.
+* **No verificado**: plugins comerciales de terceros, e interfaces de audio y teclados MIDI físicos. Detalle
+  en `PRUEBAS.md`.
 
 ## Qué falta / próximos pasos
 
-* Ejecutar el flujo de GitHub Actions (`.github/workflows/desktop.yml`) para compilar y probar en
-  Windows y macOS: todavía no se ha compilado ni ejecutado en esos sistemas. Ver `BUILD.md` y la
-  matriz de validación en `PRUEBAS.md`.
-* Firmar los instaladores (no hay certificados): Windows SmartScreen y macOS Gatekeeper avisarán.
+* Probar con hardware real: Windows 11 de escritorio con una interfaz ASIO/WASAPI, un Mac con su interfaz,
+  teclados MIDI físicos y plugins comerciales (ver `PRUEBAS.md`, "Lo que falta verificar").
+* Firmar los instaladores (no hay certificados): Windows SmartScreen y macOS Gatekeeper avisarán. Cómo
+  quitar el aviso: `DISTRIBUCION.md`.
 * Plugins: salida MIDI de plugins, plugins con varias salidas (multi-out) y sidechain.
 * La versión web sigue con la latencia del navegador; para tocar en vivo usa la de escritorio.
