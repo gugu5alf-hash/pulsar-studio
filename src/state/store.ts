@@ -33,7 +33,7 @@ export type Tool = 'draw' | 'paint' | 'select' | 'erase' | 'slice' | 'mute';
 
 export interface ClipSource { kind: 'pattern' | 'audio' | 'automation'; id: Id }
 
-interface HistEntry { project: Project; label: string }
+interface HistEntry { project: Project; label: string; gesture?: boolean }
 
 export interface AppState {
   project: Project;
@@ -152,7 +152,7 @@ export function mutate(label: string, fn: (p: Project) => void) {
   if (next === s.project) return;
   setState({
     project: next,
-    past: [...s.past.slice(-MAX_HISTORY + 1), { project: s.project, label }],
+    past: [...prunePast(s.past, s.project).slice(-MAX_HISTORY + 1), { project: s.project, label }],
     future: [],
     dirty: true,
   });
@@ -162,20 +162,33 @@ export function mutate(label: string, fn: (p: Project) => void) {
 export function mutateSilent(fn: (p: Project) => void) {
   const s = getState();
   const next = produce(s.project, fn);
-  if (next !== s.project) setState({ project: next, dirty: true });
+  if (next === s.project) return;
+  // el primer cambio de un gesto (tras checkpoint) invalida lo que había para rehacer
+  const last = s.past[s.past.length - 1];
+  if (last?.gesture && s.future.length) setState({ project: next, dirty: true, future: [] });
+  else setState({ project: next, dirty: true });
+}
+
+/** Historial sin los pasos que no cambiaron nada (un clic que abrió un gesto sin mover nada). */
+export function prunePast(past: HistEntry[], current: Project): HistEntry[] {
+  let n = past.length;
+  while (n > 0 && past[n - 1].project === current) n--;
+  return n === past.length ? past : past.slice(0, n);
 }
 
 /** Guarda el estado actual en el historial antes de un gesto continuo (arrastrar knob, mover notas...). */
 export function checkpoint(label: string) {
   const s = getState();
-  setState({ past: [...s.past.slice(-MAX_HISTORY + 1), { project: s.project, label }], future: [] });
+  // no borra lo que hay para rehacer: un clic sin cambios no debe perderlo (lo borra el primer cambio real)
+  setState({ past: [...prunePast(s.past, s.project).slice(-MAX_HISTORY + 1), { project: s.project, label, gesture: true }] });
 }
 
 export function undo() {
   const s = getState();
-  const prev = s.past[s.past.length - 1];
-  if (!prev) return;
-  setState({ project: prev.project, past: s.past.slice(0, -1), future: [{ project: s.project, label: prev.label }, ...s.future], dirty: true });
+  const past = prunePast(s.past, s.project); // un gesto que no cambió nada no cuenta como paso
+  const prev = past[past.length - 1];
+  if (!prev) { if (past !== s.past) setState({ past }); return; }
+  setState({ project: prev.project, past: past.slice(0, -1), future: [{ project: s.project, label: prev.label }, ...s.future], dirty: true });
   hint(`Deshacer: ${prev.label}`);
 }
 
@@ -190,7 +203,7 @@ export function redo() {
 export function jumpHistory(index: number) {
   // index en past: restaurar el estado ANTERIOR a ese paso
   const s = getState();
-  const steps = s.past.length - index;
+  const steps = prunePast(s.past, s.project).length - index;
   for (let i = 0; i < steps; i++) undo();
 }
 

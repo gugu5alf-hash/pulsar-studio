@@ -2,7 +2,7 @@
 import { STEP_TICKS, barTicks, type Channel, type Project, type SynthParams, type NativePluginDesc, type PluginInstance } from './types';
 import { currentPattern, getState, hint, mutate, openPlugin, openWindow, proj, setState, toast } from './store';
 import { emptySteps, makeChannel, makeMixerTrack, makePattern, DEFAULT_SYNTH } from './defaults';
-import { pickColor, uid } from '../util/misc';
+import { deepClone, pickColor, uid } from '../util/misc';
 import { patternLength, songLength } from '../audio/sequence';
 import { resolveTarget, normOf } from '../audio/params';
 import { ensureSampleRef } from '../project/io';
@@ -49,9 +49,9 @@ export function cloneChannel(id: string) {
     const i = d.channels.findIndex((c) => c.id === id);
     d.channels.splice(i + 1, 0, { ...structuredClone(src), id: nid, name: src.name + ' #2' });
     for (const pat of d.patterns) {
-      pat.steps[nid] = structuredClone(pat.steps[id] ?? emptySteps(pat.length));
+      pat.steps[nid] = deepClone(pat.steps[id] ?? emptySteps(pat.length));
       if (pat.notes[id]) pat.notes[nid] = pat.notes[id].map((n) => ({ ...n, id: uid('n') }));
-      if (pat.bend?.[id]) pat.bend[nid] = structuredClone(pat.bend[id]);
+      if (pat.bend?.[id]) pat.bend[nid] = deepClone(pat.bend[id]);
     }
   });
   setState({ selectedChannel: nid });

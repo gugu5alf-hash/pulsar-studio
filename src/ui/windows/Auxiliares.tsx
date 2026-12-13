@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useStore, getState, setState, jumpHistory, toast, DEFAULT_PREFS, hint } from '../../state/store';
+import { useStore, getState, setState, jumpHistory, prunePast, toast, DEFAULT_PREFS, hint } from '../../state/store';
 import { engine } from '../../audio/engine';
 import * as nativeEngine from '../../native/engineNative';
 import { useNative } from '../../native/native';
@@ -261,7 +261,9 @@ export function PrefsWindow() {
 }
 
 export function HistoryWindow() {
-  const past = useStore((s) => s.past);
+  const rawPast = useStore((s) => s.past);
+  const project = useStore((s) => s.project);
+  const past = prunePast(rawPast, project); // sin el último gesto si no cambió nada
   const future = useStore((s) => s.future);
   return (
     <Window id="history" title="Historial de acciones" icon={Icon.history} minW={220}>
