@@ -78,6 +78,7 @@ export interface AppState {
 }
 
 const LAYOUT_KEY = 'pulsar.layout.v1';
+const savedLayout = loadJSON(LAYOUT_KEY, defaultWindows());
 const PREFS_KEY = 'pulsar.prefs.v1';
 
 export function defaultWindows(): Record<WinId, WinState> {
@@ -128,8 +129,9 @@ export const useStore = create<AppState>(() => ({
   prSnap: 'step',
   scaleRoot: 0,
   scaleName: 'Cromática',
-  windows: loadJSON(LAYOUT_KEY, defaultWindows()),
-  zTop: 10,
+  windows: savedLayout,
+  // por encima de todas las ventanas guardadas: si no, tras reiniciar una ventana no pasaba al frente al abrirla
+  zTop: Math.max(10, ...Object.values(savedLayout).map((w) => w?.z ?? 0)),
   browserOpen: true,
   browserWidth: 230,
   pluginWindows: [],

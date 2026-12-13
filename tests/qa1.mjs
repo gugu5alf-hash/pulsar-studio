@@ -53,6 +53,11 @@ await row.locator('.knob').nth(1).click();
 await P(() => __pulsar.store.openWindow('history')); await page.waitForTimeout(200);
 const hist = await page.locator('.win[data-win="history"] .li').allInnerTexts();
 if (hist.some((h) => /volumen/.test(h))) bad.push('el historial muestra un paso sin cambios: ' + hist.join(' | '));
+// 3. tras reiniciar con ventanas guardadas muy arriba (z alto), abrir una ventana la pone al frente
+await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('pulsar.layout.v1') || '{}'); l.pianoRoll = { ...(l.pianoRoll || { x: 300, y: 80, w: 900, h: 500, max: false }), open: true, z: 80 }; localStorage.setItem('pulsar.layout.v1', JSON.stringify(l)); });
+await page.reload(); await page.waitForFunction(() => window.__pulsar); await page.waitForTimeout(800);
+const zs = await page.evaluate(() => { const st = __pulsar.store; st.openWindow('channelRack'); const w = st.getState().windows; return [w.channelRack.z, w.pianoRoll.z]; });
+if (!(zs[0] > zs[1])) bad.push('tras reiniciar, abrir el Channel Rack no lo pone delante del Piano Roll: z ' + zs.join(' / '));
 if (errs.length) bad.push(...errs);
 await browser.close();
 console.log(bad.length ? 'FALLOS:\n' + bad.join('\n') : 'OK clonar canal e historial sin pasos vacíos');
