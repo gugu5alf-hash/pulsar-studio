@@ -75,7 +75,8 @@ b = await keyBox(65); await page.mouse.click(b.x + b.width / 2, b.y + b.height *
 const s2 = await active();
 await page.click('[data-win="keyboard"] button:has-text("Sustain")'); await page.waitForTimeout(100);
 check('sustain en pantalla', s2.join() === '65' && (await active()).length === 0, s2);
-// 5) pitch bend: rueda y rango
+// 5) pitch bend: rueda y rango (en modo Retorno; el modo Fijo, por defecto, se prueba en fix1 y bend2)
+if (/Fijo/.test(await page.locator('[data-testid=bend-hold]').textContent())) await page.click('[data-testid=bend-hold]');
 const wb = await page.locator('[data-testid=bend-wheel]').boundingBox();
 await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); await page.mouse.down(); await page.mouse.move(wb.x + wb.width / 2, wb.y + 2, { steps: 4 });
 const bend = await P(() => __pulsar.live.useLive.getState().bend);
@@ -84,7 +85,7 @@ await page.mouse.up(); await page.waitForTimeout(50);
 const bend0 = await P(() => __pulsar.live.useLive.getState().bend);
 await page.locator('[data-win="keyboard"] select[title*="Rango"]').selectOption('12');
 const rng = await P((id) => __pulsar.store.getState().project.channels.find((c) => c.id === id).bendRange, ids.pno);
-check('pitch bend: rueda, vuelve al centro, rango del canal', bend > 0.9 && bend0 === 0 && rng === 12, { bend, bendParam, bend0, rng });
+check('pitch bend: rueda (Retorno), vuelve al centro, rango del canal', bend > 0.9 && bend0 === 0 && rng === 12, { bend, bendParam, bend0, rng });
 // 6) velocity por altura: abajo suena más fuerte que arriba (se ve en las notas grabadas)
 await P(() => { __pulsar.store.setState({ recording: true }); __pulsar.engine.setPosition(0); __pulsar.engine.play(); });
 await page.waitForTimeout(300);

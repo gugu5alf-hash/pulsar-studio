@@ -135,7 +135,7 @@ al host por stdin/stdout (binario) y la respuesta se reproduce unos bloques desp
   pitch bend real con rango configurable por canal (±1–24 semitonos).
 * **Teclado de piano en pantalla** (Alt+K) y teclado del PC (Z S X D C V G B H N J M / Q 2 W 3 E R 5
   T 6 Y 7 U): ratón con glissando, multitáctil, acordes (Shift fija notas), nombres de notas, octava,
-  velocity, sustain, rueda de pitch bend (con retorno al centro o fija; doble clic la centra), 37–88
+  velocity, sustain, rueda de pitch bend (fija por defecto: se queda donde la sueltas; botón «Retorno» para que vuelva al centro; clic derecho o doble clic la centra; también con el dedo), 37–88
   teclas. Ambos teclados y el MIDI tocan el mismo instrumento del canal seleccionado (no hay un
   instrumento aparte) y graban en el piano roll.
 * **Detector de acordes**: el nombre del acorde que suena (C, Am7, G7/B, Dsus4, Cmaj9…, con su nombre en

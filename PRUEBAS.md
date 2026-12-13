@@ -135,6 +135,16 @@ Recorrido con clics reales por Channel Rack, Piano Roll, Playlist, Mixer, Browse
 | pr1, pl1, inst2, bend1, fix1, kbd1, close1, plat | OK | OK |
 | Exportar la demo a WAV 24 bits, MP3 y OGG desde la ventana | 25,6 s, pico −0,1 dBFS, los tres archivos válidos (ffprobe) | — |
 
+## Rueda de pitch bend fija (2026-12-13)
+
+Reporte en la v0.1.2: «la barra del bend del teclado virtual se sigue regresando». Estaba en «Retorno» por defecto (y la versión anterior guardaba Retorno al abrir el teclado). Ahora es **Fijo por defecto**, el botón es más visible (🔒 Fijo / ↺ Retorno), dos arrastres seguidos ya no la devuelven al centro (el navegador lo contaba como doble clic), funciona con el dedo (sin desplazar la página, aunque el sistema cancele el gesto) y clic derecho la centra.
+
+| Prueba | Web | Nativo |
+|---|---|---|
+| fix1 (rueda: Fijo por defecto, dos arrastres, táctil, clic derecho, Retorno, doble clic, cambio de canal) | 24 de 24 | — (solo interfaz) |
+| bend2: tras soltar la rueda, una nota nueva suena +2 st medidos (Tri-Synth, piano, cuerdas, saxo) | 1,97 / 1,95 / 2,02 / 2,03 st | barra fija tras 2 s con sampler, Tri-Synth y multisample |
+| kbd1 (modo Retorno) | 11 de 11 | |
+
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
 1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo
