@@ -466,9 +466,9 @@ export function PianoRoll() {
           </div>
         </div>
         <div style={{ background: '#2a3035', borderTop: '1px solid #14181a', fontSize: 9, color: '#8d989f', padding: 4, display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <select className="sel" data-testid="pr-lane" value={lane} onChange={(e) => setLane(e.target.value as 'vel' | 'bend')} style={{ fontSize: 9, width: '100%' }}
+          <select className="sel" data-testid="pr-lane" value={lane} onChange={(e) => setLane(e.target.value as 'vel' | 'bend')} style={{ fontSize: 9, width: '100%', padding: '0 2px' }}
             title="Carril inferior: velocity de las notas o pitch bend de este patrón">
-            <option value="vel">VELOCITY</option><option value="bend">PITCH BEND</option>
+            <option value="vel">VEL</option><option value="bend">BEND</option>
           </select>
           {lane === 'bend' && <>
             <span title="Rango del pitch bend del canal">±{bendRange} st</span>

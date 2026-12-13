@@ -113,7 +113,7 @@ al host por stdin/stdout (binario) y la respuesta se reproduce unos bloques desp
 * **Piano Roll**: lápiz, pincel, selección, cortar y borrar; mover, redimensionar, selección múltiple,
   copiar/cortar/pegar/duplicar, transponer, cuantizar, legato, humanizar, carril de velocity,
   snap (1/6 step … compás), sellos de acordes, escalas resaltadas (y el lápiz se ajusta a ellas),
-  notas fantasma, zoom horizontal y vertical. Carril inferior de **velocity** o de **pitch bend del patrón**
+  notas fantasma, zoom horizontal y vertical. Carril inferior (selector VEL / BEND) de **velocity** o de **pitch bend del patrón**
   (se dibuja sobre la rejilla; solo suena en ese patrón y al acabar el canal vuelve a su bend).
 * **Playlist**: pistas, clips de patrón, audio y automatización; colocar, pintar, mover, duplicar,
   recortar por ambos bordes, cortar, silenciar, borrar; marcadores de sección; zoom; seguir el cabezal.
