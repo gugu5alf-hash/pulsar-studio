@@ -125,11 +125,12 @@ Recorrido con clics reales por Channel Rack, Piano Roll, Playlist, Mixer, Browse
 | Las notas grabadas (MIDI / teclado) quedaban un poco tarde: se tomaba la posición que se calcula, no la que se oye | se descuenta la latencia de salida | rec2 |
 | En modo canción, una nota grabada caía en otro sitio del patrón si el clip no empezaba en un múltiplo del patrón | la posición se cuenta desde el clip que suena | rec2 |
 | El selector del carril del Piano Roll se veía cortado («VELO…») | etiquetas VEL / BEND | (visual) |
+| Espacio pausaba (en FL Studio detiene y vuelve al inicio) | Espacio = reproducir / detener, Ctrl+Espacio = pausa, Fin = detener (cambio pedido por Gerardo) | qa2 |
 
 | Prueba | Web | Nativo |
 |---|---|---|
 | qa1: clonar canal, historial sin pasos vacíos, ventanas tras reiniciar | OK | — (solo interfaz) |
-| qa2: steps con clics, Espacio, mute/solo de canal y de pista, reverb desde el slot (cola) y bypass | OK | OK |
+| qa2: steps con clics, Espacio / Ctrl+Espacio, mute/solo de canal y de pista, reverb desde el slot (cola) y bypass | OK | OK |
 | rec2: grabación de notas con latencia y clip desplazado | OK | OK |
 | pr1, pl1, inst2, bend1, fix1, kbd1, close1, plat | OK | OK |
 | Exportar la demo a WAV 24 bits, MP3 y OGG desde la ventana | 25,6 s, pico −0,1 dBFS, los tres archivos válidos (ffprobe) | — |

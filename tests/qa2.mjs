@@ -1,4 +1,4 @@
-// Recorrido por la interfaz con el motor activo (web o nativo): steps del Channel Rack con clics, reproducir con Espacio,
+// Recorrido por la interfaz con el motor activo (web o nativo): steps del Channel Rack con clics, Espacio (reproducir/detener) y Ctrl+Espacio (pausa),
 // mute / solo de canal y de pista del mixer, reverb insertada desde el slot (cola) y bypass, notas dibujadas en el Piano Roll.
 // Web: node tests/qa2.mjs (dist en :8765) · escritorio: MOTOR=nativo DAW_DIR=$PWD xvfb-run -a node tests/qa2.mjs
 import { openPage, MOTOR } from './editrun.mjs';
@@ -25,6 +25,13 @@ out.espacio = await P(() => [__pulsar.store.getState().playState, +window.__peak
 let pk = 0; for (let i = 0; i < 60; i++) { pk = Math.max(pk, await P(() => window.__peak())); await page.waitForTimeout(25); }
 out.espacioPico = +pk.toFixed(3);
 await page.keyboard.press('Space'); await page.waitForTimeout(300);
+// como en FL Studio: Espacio detiene y vuelve al inicio; Ctrl+Espacio pausa y continúa desde ahí
+out.espacioStop = await P(() => [__pulsar.store.getState().playState, Math.round(__pulsar.engine.getPosition())]);
+if (out.espacioStop[0] !== 'stopped' || out.espacioStop[1] !== 0) bad.push('Espacio con el transporte en marcha no detiene y vuelve al inicio: ' + out.espacioStop);
+await page.keyboard.press('Control+Space'); await page.waitForTimeout(700); await page.keyboard.press('Control+Space'); await page.waitForTimeout(200);
+out.ctrlEspacio = await P(() => [__pulsar.store.getState().playState, Math.round(__pulsar.engine.getPosition())]);
+if (out.ctrlEspacio[0] !== 'paused' || !(out.ctrlEspacio[1] > 50)) bad.push('Ctrl+Espacio no pausa: ' + out.ctrlEspacio);
+await page.keyboard.press('End'); await page.waitForTimeout(200);
 if (out.espacio[0] !== 'playing' || !(pk > 0.02)) bad.push('Espacio no reproduce el patrón: ' + JSON.stringify(out.espacio) + ' ' + pk);
 out.base = await meas();
 await row.locator('.led').click(); out.muteCanal = await meas(); await row.locator('.led').click();

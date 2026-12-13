@@ -38,6 +38,8 @@ export const cmd = {
   },
   undo, redo,
   playPause() { engine.togglePlay(); },
+  /** Espacio, como en FL Studio: reproduce o detiene (y vuelve al inicio). Ctrl+Espacio pausa. */
+  playStop() { if (engine.playing) engine.stop(); else engine.play(); },
   stop() { engine.stop(); },
   record() {
     const on = !getState().recording;
