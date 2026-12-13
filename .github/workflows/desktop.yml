@@ -209,7 +209,8 @@ jobs:
         with: { name: instruments, path: instruments }
       - name: Texto completo de la licencia AGPLv3
         shell: bash
-        run: curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt && head -3 LICENSES/AGPL-3.0.txt
+        # el texto va en el repositorio (www.gnu.org a veces no responde desde los runners de GitHub)
+        run: head -2 LICENSES/AGPL-3.0.txt && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" LICENSES/AGPL-3.0.txt && test $(wc -l < LICENSES/AGPL-3.0.txt) -gt 200
       - run: npm run build
       - name: Prueba del motor nativo sin Electron (protocolo, plugins VST3, tipos de dispositivo)
         shell: bash

@@ -35,9 +35,7 @@ jobs:
             done
           done
           git archive --format=zip --prefix=pulsar-studio/ -o sal/pulsar-studio-codigo-fuente.zip HEAD
-          # el texto completo de la AGPLv3 también va dentro del zip del código
-          mkdir -p tmp/pulsar-studio/LICENSES && curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o tmp/pulsar-studio/LICENSES/AGPL-3.0.txt https://www.gnu.org/licenses/agpl-3.0.txt
-          (cd tmp && zip -q ../sal/pulsar-studio-codigo-fuente.zip pulsar-studio/LICENSES/AGPL-3.0.txt)
+          # el texto completo de la AGPLv3 ya va en el zip del código (LICENSES/AGPL-3.0.txt del repositorio)
           (cd sal && sha256sum * > SHA256SUMS.txt)
           ls -la sal
       - name: Crear o actualizar la versión
