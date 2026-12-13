@@ -54,14 +54,32 @@ await page.waitForTimeout(200);
 check('con un solo patrón el botón Borrar está desactivado', await page.locator('button:has-text("Borrar")').isDisabled());
 
 // ---------- pitch bend
-await P(() => { const st = __pulsar.store; const d = __pulsar.demoProject(); d.clips = []; d.channels = []; st.replaceProject(d); const syn = __pulsar.actions.addChannel('synth'); st.setState({ pianoChannel: syn, selectedChannel: syn, typingKeyboard: true }); localStorage.removeItem('pulsar.kbd.bendhold'); });
+await P(() => { const st = __pulsar.store; const d = __pulsar.demoProject(); d.clips = []; d.channels = []; st.replaceProject(d); const syn = __pulsar.actions.addChannel('synth'); st.setState({ pianoChannel: syn, selectedChannel: syn, typingKeyboard: true }); localStorage.removeItem('pulsar.kbd.bendhold'); localStorage.removeItem('pulsar.kbd.bendhold2'); });
 await page.keyboard.press('Alt+KeyK'); await page.waitForSelector('[data-testid=bend-wheel]');
 const bend = () => P(() => __pulsar.live.useLive.getState().bend);
 const wb = await page.locator('[data-testid=bend-wheel]').boundingBox();
 const drag = async () => { await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2); await page.mouse.down(); await page.mouse.move(wb.x + wb.width / 2, wb.y + 4, { steps: 5 }); const v = await bend(); await page.mouse.up(); await page.waitForTimeout(100); return v; };
 const holdTxt0 = await page.locator('[data-testid=bend-hold]').textContent();
 let during = await drag(); let after = await bend();
-check('modo Retorno (por defecto): sube y vuelve a 0 al soltar', holdTxt0 === 'Retorno' && during > 0.8 && after === 0, { holdTxt0, during, after });
+check('modo Fijo (por defecto): sube y se queda al soltar', /Fijo/.test(holdTxt0) && during > 0.8 && after > 0.8, { holdTxt0, during, after });
+// reajustar rápido (dos arrastres seguidos = doble clic para el navegador) no la devuelve al centro
+await page.mouse.move(wb.x + wb.width / 2, wb.y + 4); await page.mouse.down(); await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height * 0.3, { steps: 4 }); await page.mouse.up();
+await page.mouse.down(); await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height * 0.2, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(150);
+const quick = await bend();
+check('dos arrastres seguidos: la barra se queda', quick > 0.4, { quick });
+// con el dedo (táctil), incluido un pointercancel del sistema
+const touch = await page.evaluate(() => {
+  const el = document.querySelector('[data-testid=bend-wheel]'); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2;
+  const ev = (t, y) => new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: 1 });
+  el.dispatchEvent(ev('pointerdown', r.top + r.height * 0.5)); window.dispatchEvent(ev('pointermove', r.top + r.height * 0.85)); window.dispatchEvent(ev('pointercancel', r.top + r.height * 0.85));
+  return [__pulsar.live.useLive.getState().bend, getComputedStyle(el).touchAction];
+});
+check('táctil: baja y se queda aunque el sistema cancele el gesto; sin desplazamiento de página', touch[0] < -0.5 && touch[1] === 'none', { touch });
+await page.locator('[data-testid=bend-wheel]').click({ button: 'right' }); await page.waitForTimeout(100);
+check('clic derecho en la rueda: al centro', (await bend()) === 0);
+await page.click('[data-testid=bend-hold]');
+during = await drag(); after = await bend();
+check('modo Retorno: sube y vuelve a 0 al soltar', /Retorno/.test(await page.locator('[data-testid=bend-hold]').textContent()) && during > 0.8 && after === 0, { during, after });
 await page.click('[data-testid=bend-hold]');
 during = await drag(); after = await bend();
 // (el parámetro solo se calcula mientras suena una voz conectada: se mantiene una nota)
@@ -78,10 +96,10 @@ const det1 = await P((id) => __pulsar.engine.graph.chans.get(id).bend.offset.val
 check('al cambiar de canal el anterior vuelve al centro', det1 === 0 && (await bend()) === 0, { det1 });
 await drag();
 await page.locator('[data-testid=bend-wheel]').dblclick(); await page.waitForTimeout(100);
-check('doble clic en la rueda: al centro', (await bend()) === 0);
-const persisted = await P(() => localStorage.getItem('pulsar.kbd.bendhold'));
+check('doble clic (sin arrastrar) en la rueda: al centro', (await bend()) === 0);
 await page.click('[data-testid=bend-hold]');
-check('la preferencia Fijo se guarda y se puede volver a Retorno', persisted === '1' && (await page.locator('[data-testid=bend-hold]').textContent()) === 'Retorno', { persisted });
+const persisted = await P(() => localStorage.getItem('pulsar.kbd.bendhold2'));
+check('la preferencia se guarda (Retorno)', persisted === '0' && /Retorno/.test(await page.locator('[data-testid=bend-hold]').textContent()), { persisted });
 
 // ---------- detector de acordes
 await page.mouse.click(800, 120); // foco fuera de los selects
