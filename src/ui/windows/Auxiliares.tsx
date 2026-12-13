@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useStore, getState, setState, jumpHistory, toast, DEFAULT_PREFS, hint } from '../../state/store';
+import { useStore, getState, setState, jumpHistory, prunePast, toast, DEFAULT_PREFS, hint } from '../../state/store';
 import { engine } from '../../audio/engine';
 import * as nativeEngine from '../../native/engineNative';
 import { useNative } from '../../native/native';
@@ -261,7 +261,9 @@ export function PrefsWindow() {
 }
 
 export function HistoryWindow() {
-  const past = useStore((s) => s.past);
+  const rawPast = useStore((s) => s.past);
+  const project = useStore((s) => s.project);
+  const past = prunePast(rawPast, project); // sin el último gesto si no cambió nada
   const future = useStore((s) => s.future);
   return (
     <Window id="history" title="Historial de acciones" icon={Icon.history} minW={220}>
@@ -276,7 +278,7 @@ export function HistoryWindow() {
 }
 
 const SHORTCUTS: [string, string][] = [
-  ['Espacio', 'Reproducir / pausa'], ['Ctrl+Espacio / Fin', 'Detener'], ['L', 'Alternar modo PAT / SONG'], ['R', 'Armar grabación'], ['Ctrl+M', 'Metrónomo'],
+  ['Espacio', 'Reproducir / detener (vuelve al inicio)'], ['Ctrl+Espacio', 'Reproducir / pausa'], ['Fin', 'Detener'], ['L', 'Alternar modo PAT / SONG'], ['R', 'Armar grabación'], ['Ctrl+M', 'Metrónomo'],
   ['F5 / F6 / F7 / F9', 'Playlist / Channel Rack / Piano Roll / Mixer'], ['Alt+F8', 'Browser'], ['Alt+K', 'Teclado de piano en pantalla'], ['F10', 'Preferencias'], ['F1', 'Esta ayuda'],
   ['F4', 'Patrón nuevo'], ['F2', 'Renombrar patrón'], ['+ / - (teclado numérico)', 'Patrón siguiente / anterior'],
   ['Ctrl+N / Ctrl+O / Ctrl+S', 'Nuevo / abrir / guardar'], ['Ctrl+Shift+S', 'Guardar como'], ['Ctrl+R', 'Exportar WAV'], ['Ctrl+I', 'Importar audio'],

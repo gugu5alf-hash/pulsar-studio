@@ -50,7 +50,7 @@ export function installKeyboard() {
 
     const k = e.code;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
-    if (k === 'Space') { handled(); if (ctrl) cmd.stop(); else cmd.playPause(); return; }
+    if (k === 'Space') { handled(); if (ctrl) cmd.playPause(); else cmd.playStop(); return; }
     if (k === 'End') { handled(); cmd.stop(); return; }
     if (k === 'F1') { handled(); cmd.win('shortcuts'); return; }
     if (k === 'F2') { handled(); if (win === 'channelRack' && s.selectedChannel) import('../state/actions').then((m) => m.renameChannel(s.selectedChannel!)); else cmd.renamePattern(); return; }

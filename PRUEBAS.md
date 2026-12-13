@@ -105,6 +105,36 @@ Regresión: kbd1 11/11, pr1, pl1, inst2 (motor web) correctos; pr1 e inst2 con e
 
 Cómo repetirlas: con `dist` servido en el puerto 8765, `node tests/fix1.mjs` y `node tests/lvl1.mjs`; `DAW_DIR=$PWD xvfb-run -a node tests/native/close1.mjs` para la X.
 
+## Pitch bend por patrón (2026-12-12)
+
+Reporte: «el bend modifica todos los patrones, no solo el que seleccionas». El pitch bend (rueda del teclado y knob BEND del canal) es del canal, como en una rueda real, así que sonaba en todos los patrones de ese canal. Ahora el Piano Roll tiene un carril **BEND** por patrón (selector VEL / BEND bajo las teclas): lo dibujado solo suena en ese patrón, y al terminar el patrón (o un clip cortado) el canal vuelve a su bend.
+
+| Prueba | Web | Nativo |
+|---|---|---|
+| bend1: canción A (con bend) → B (sin bend), modo patrón, clip cortado, rampa, parar, dibujar / borrar / deshacer | 10 de 10 | 9 de 9 (el bend en vivo al parar se comprueba en web) |
+
+## Revisión manual completa (2026-12-13, contenedor Linux: Chromium y app de escritorio con JACK dummy)
+
+Recorrido con clics reales por Channel Rack, Piano Roll, Playlist, Mixer, Browser, exportación, grabación, guardar / abrir y cierre. Fallos encontrados y corregidos:
+
+| Fallo | Corrección | Prueba |
+|---|---|---|
+| «Clonar canal» (menú del canal y Alt+C) no hacía nada | la copia de los steps fallaba dentro de immer; ahora se copia bien (steps, notas y bend) | qa1 |
+| Tras un clic que no cambia nada (knob, tempo, seleccionar una nota), Ctrl+Z parecía no hacer nada y se perdía el rehacer | los gestos sin cambios ya no dejan pasos en el historial ni borran el rehacer | qa1 |
+| Tras reiniciar, abrir una ventana (F5/F6/F7…) a veces no la ponía delante | el orden de ventanas guardado se respeta al arrancar | qa1 |
+| Las notas grabadas (MIDI / teclado) quedaban un poco tarde: se tomaba la posición que se calcula, no la que se oye | se descuenta la latencia de salida | rec2 |
+| En modo canción, una nota grabada caía en otro sitio del patrón si el clip no empezaba en un múltiplo del patrón | la posición se cuenta desde el clip que suena | rec2 |
+| El selector del carril del Piano Roll se veía cortado («VELO…») | etiquetas VEL / BEND | (visual) |
+| Espacio pausaba (en FL Studio detiene y vuelve al inicio) | Espacio = reproducir / detener, Ctrl+Espacio = pausa, Fin = detener (cambio pedido por Gerardo) | qa2 |
+
+| Prueba | Web | Nativo |
+|---|---|---|
+| qa1: clonar canal, historial sin pasos vacíos, ventanas tras reiniciar | OK | — (solo interfaz) |
+| qa2: steps con clics, Espacio / Ctrl+Espacio, mute/solo de canal y de pista, reverb desde el slot (cola) y bypass | OK | OK |
+| rec2: grabación de notas con latencia y clip desplazado | OK | OK |
+| pr1, pl1, inst2, bend1, fix1, kbd1, close1, plat | OK | OK |
+| Exportar la demo a WAV 24 bits, MP3 y OGG desde la ventana | 25,6 s, pico −0,1 dBFS, los tres archivos válidos (ffprobe) | — |
+
 ## Lo que falta verificar (necesita hardware o una máquina concreta)
 
 1. **Windows 11 de escritorio con una interfaz real**: ASIO con el controlador del fabricante, WASAPI exclusivo

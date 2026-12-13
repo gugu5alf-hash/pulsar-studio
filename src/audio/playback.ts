@@ -43,6 +43,8 @@ export function fireChunk(c: ChunkCtx) {
       const dur = ev.len == null ? null : tl.sec(ev.tick + ev.len) - tl.sec(ev.tick);
       const v = graph.noteOn(ch, ev.key, ev.vel, when, dur);
       c.onNote?.(ev, v, when, dur);
+    } else if (ev.type === 'bend') {
+      graph.pitchBend(ev.channelId, ev.v, when);
     } else {
       const clip = p.clips.find((x) => x.id === ev.clipId);
       if (!clip) continue;

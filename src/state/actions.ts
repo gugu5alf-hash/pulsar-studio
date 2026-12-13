@@ -2,7 +2,7 @@
 import { STEP_TICKS, barTicks, type Channel, type Project, type SynthParams, type NativePluginDesc, type PluginInstance } from './types';
 import { currentPattern, getState, hint, mutate, openPlugin, openWindow, proj, setState, toast } from './store';
 import { emptySteps, makeChannel, makeMixerTrack, makePattern, DEFAULT_SYNTH } from './defaults';
-import { pickColor, uid } from '../util/misc';
+import { deepClone, pickColor, uid } from '../util/misc';
 import { patternLength, songLength } from '../audio/sequence';
 import { resolveTarget, normOf } from '../audio/params';
 import { ensureSampleRef } from '../project/io';
@@ -31,7 +31,7 @@ export function deleteChannels(ids: string[]) {
   if (!ids.length) return;
   mutate(ids.length > 1 ? `Eliminar ${ids.length} canales` : 'Eliminar canal', (d) => {
     d.channels = d.channels.filter((c) => !ids.includes(c.id));
-    for (const pat of d.patterns) for (const id of ids) { delete pat.steps[id]; delete pat.notes[id]; }
+    for (const pat of d.patterns) for (const id of ids) { delete pat.steps[id]; delete pat.notes[id]; if (pat.bend) delete pat.bend[id]; }
     const bad = new Set(d.automations.filter((a) => ids.some((id) => a.target.startsWith(`ch:${id}:`))).map((a) => a.id));
     d.automations = d.automations.filter((a) => !bad.has(a.id));
     d.clips = d.clips.filter((c) => !(c.kind === 'automation' && bad.has(c.autoId!)));
@@ -49,8 +49,9 @@ export function cloneChannel(id: string) {
     const i = d.channels.findIndex((c) => c.id === id);
     d.channels.splice(i + 1, 0, { ...structuredClone(src), id: nid, name: src.name + ' #2' });
     for (const pat of d.patterns) {
-      pat.steps[nid] = structuredClone(pat.steps[id] ?? emptySteps(pat.length));
+      pat.steps[nid] = deepClone(pat.steps[id] ?? emptySteps(pat.length));
       if (pat.notes[id]) pat.notes[nid] = pat.notes[id].map((n) => ({ ...n, id: uid('n') }));
+      if (pat.bend?.[id]) pat.bend[nid] = deepClone(pat.bend[id]);
     }
   });
   setState({ selectedChannel: nid });

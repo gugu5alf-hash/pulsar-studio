@@ -1,3 +1,4 @@
+import { current, isDraft } from 'immer';
 let counter = 0;
 export function uid(prefix = 'id'): string {
   counter = (counter + 1) % 1e6;
@@ -46,7 +47,8 @@ export function fmtPan(p: number) {
   return `${Math.round(Math.abs(p) * 100)}% ${p < 0 ? 'izq.' : 'der.'}`;
 }
 
-export function deepClone<T>(v: T): T { return structuredClone(v); }
+/** Copia profunda; acepta borradores de immer (structuredClone falla con un Proxy de immer). */
+export function deepClone<T>(v: T): T { return structuredClone(isDraft(v) ? (current(v as any) as T) : v); }
 
 export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number) {
   let t: any;

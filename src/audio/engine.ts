@@ -3,11 +3,11 @@
 import { PPQ, STEP_TICKS, type Project } from '../state/types';
 import { getState, setState, useStore, currentPattern, mutate } from '../state/store';
 import { AudioGraph, type GraphLike } from './graph';
-import { NativeGraph, clock, setEngineMode } from '../native/engineNative';
+import { NativeGraph, clock, setEngineMode, useAudioDevice } from '../native/engineNative';
 import { liveResolver } from '../native/native';
 import { automationTargetsInSong, patternLength, songLength } from './sequence';
 import { fireChunk, timeOf, type ChunkCtx } from './playback';
-import { timeline, tickToBBS, snapToMeter, beatLenAt } from './tempo';
+import { timeline, tickToBBS, snapToMeter, beatLenAt, bpmAt } from './tempo';
 import { uid } from '../util/misc';
 
 interface Anchor { time: number; tick: number; spt: number }
@@ -214,6 +214,9 @@ export class Engine {
       this.graph.tempoOverride = null;
       this.graph.chanCutoff.clear();
       this.graph.sync(this.project);
+      // los canales con carril de pitch bend en algún patrón vuelven a su bend propio
+      const t = this.backend === 'native' ? 0 : this.now();
+      for (const ch of this.project.channels) if (this.project.patterns.some((pt) => pt.bend?.[ch.id]?.length)) this.graph.pitchBend(ch.id, ch.bend ?? 0, t);
     }
   }
 
@@ -324,15 +327,34 @@ export class Engine {
   stopPreview() { this.previewVoice?.stop(this.now()); }
 
   // ---------------- Grabación (teclado de PC / piano) ----------------
+  /** Latencia de salida en segundos: lo que se OYE va por detrás de getPosition() (lo que se está calculando). */
+  outputLatencySec(): number {
+    if (this.backend === 'native') {
+      const c = useAudioDevice.getState().current;
+      return c ? ((c.bufferSize ?? 0) + (c.outputLatency ?? 0)) / (c.sampleRate || 48000) : 0;
+    }
+    const c = this.ctx as (AudioContext & { outputLatency?: number }) | null;
+    return c ? (c.baseLatency || 0) + (c.outputLatency || 0) : 0;
+  }
+  /** Posición dentro del patrón de lo que se oye ahora: se descuenta la latencia de salida (quien toca sigue lo que
+   *  oye) y, en modo canción, se cuenta desde el clip del patrón que suena (no desde el principio de la canción). */
+  private recordPos(patId: string): number {
+    const p = this.project;
+    const pat = p.patterns.find((x) => x.id === patId)!;
+    const L = patternLength(p, pat);
+    const now = this.getPosition();
+    const tick = Math.max(0, now - (this.outputLatencySec() * bpmAt(p, now) * PPQ) / 60);
+    if (getState().mode === 'song') {
+      const c = p.clips.find((c) => c.kind === 'pattern' && c.patternId === patId && !c.muted && tick >= c.start && tick < c.start + c.length);
+      if (c) return (tick - c.start + c.offset) % L;
+    }
+    return tick % L;
+  }
   recordNoteOn(key: number, vel: number) {
     const st = getState();
     if (!st.recording || !this.playing) return;
-    const p = this.project;
-    const pat = currentPattern(p);
-    const L = patternLength(p, pat);
-    let pos = this.getPosition();
-    if (st.mode === 'pattern') pos = pos % L; else pos = pos % L;
-    this.recordHeld.set(key, { start: pos, patId: pat.id, vel });
+    const pat = currentPattern(this.project);
+    this.recordHeld.set(key, { start: this.recordPos(pat.id), patId: pat.id, vel });
   }
   recordNoteOff(key: number) {
     const h = this.recordHeld.get(key);
@@ -345,7 +367,7 @@ export class Engine {
     const pat = p.patterns.find((x) => x.id === h.patId);
     if (!pat) return;
     const L = patternLength(p, pat);
-    let end = this.getPosition() % L;
+    let end = this.recordPos(pat.id);
     if (end < h.start) end += L;
     const q = STEP_TICKS / 2; // cuantización suave a 1/2 step
     const start = Math.round(h.start / q) * q;

@@ -241,8 +241,8 @@ export function TopBar() {
           <div className={`opt ${mode === 'pattern' ? 'on' : ''}`}><span className="dot" />PAT</div>
           <div className={`opt ${mode === 'song' ? 'on' : ''}`}><span className="dot" />SONG</div>
         </div>
-        <button className={`tbtn big green ${playState === 'playing' ? 'on' : ''}`} title="Reproducir / Pausa (Espacio)" onClick={cmd.playPause}>{playState === 'playing' ? Icon.pause : Icon.play}</button>
-        <button className="tbtn big" title="Detener (Espacio con Ctrl / tecla Fin)" onClick={cmd.stop}>{Icon.stop}</button>
+        <button className={`tbtn big green ${playState === 'playing' ? 'on' : ''}`} title="Reproducir / Pausa (Ctrl+Espacio) · Espacio: reproducir / detener" onClick={cmd.playPause}>{playState === 'playing' ? Icon.pause : Icon.play}</button>
+        <button className="tbtn big" title="Detener y volver al inicio (Espacio mientras suena / tecla Fin)" onClick={cmd.stop}>{Icon.stop}</button>
         <button className={`tbtn big red ${recording ? 'on' : ''}`} title="Armar grabación de notas (R) · clic der.: grabar audio" onClick={cmd.record} onContextMenu={(e) => { e.preventDefault(); cmd.win('recorder'); }}>{Icon.rec}</button>
         <button className="tbtn" title="Grabación de audio (micrófono / entrada de línea)" onClick={() => cmd.win('recorder')} style={{ fontSize: 9, height: 30 }}>AUDIO<br />REC</button>
       </div>
